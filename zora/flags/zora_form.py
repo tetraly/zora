@@ -190,7 +190,7 @@ FIELDS: tuple[dict[str, Any], ...] = (
         (ITEM_LINE_FIELD, "Show Item Pickups",
          ("The HUD's empty top row shows GOT and the item's name for about 6 seconds each time you take an "
           "item, rupees, hearts, fairies and clocks aside; bombs, keys, maps and compasses show for half as long. "
-          "Not offered in Archipelago, whose client "
+          "With Add L4 Sword, the level-4 sword reads GOT L4 SWORD. Not offered in Archipelago, whose client "
           "writes that row itself.")),
     )),
 )

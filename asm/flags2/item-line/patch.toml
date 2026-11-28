@@ -5,9 +5,10 @@
 # once it has checked that the dynamic buffer is free, calls bank 6's ItemLine, which writes the line (or the
 # blank when ItemLineTimer, $F1, runs out) and then leaves World_ChangeRupees for that frame. The texts are the
 # seed's table at bank 6 $B240 (asm/rom_space.toml site "item-line-names"; zora/rom/item_line.py). The power-on
-# clear reaches $F2, so no byte starts as garbage; ItemLine's first call sets the latch to $FF (no item). In
-# per-level mode (Triforce Shuffle, Map & Compass Shuffle) the hop goes to ItemLineLevel first, which names a level
-# item's level by the number the status bar shows: "GOT LEVEL 4 TRIFORCE". asm/README.md and asm/flags2/build.py describe this file.
+# clear reaches $F2, so no byte starts as garbage; ItemLine's first call sets the latch to $FF (no item). The hop
+# goes to ItemLineLevel first. In any mode, the magical sword's code at sword level 4 (Add L4 Sword's take) reads
+# "GOT L4 SWORD". In per-level mode (Triforce Shuffle, Map & Compass Shuffle) it also names a level item's level by
+# the number the status bar shows: "GOT LEVEL 4 TRIFORCE". asm/README.md and asm/flags2/build.py describe this file.
 
 [[segment]]
 name = "ZORA_F2_ITEM_LINE"
@@ -27,7 +28,7 @@ start = 0xBDAE              # where bank 5's hop lands once SwitchBank puts bank
 [[segment]]
 name = "ZORA_F2_ITEM_LINE_LEVEL"
 bank = 6
-start = 0xBDB1              # after the hop: per-level items' "LEVEL <n>" line (unused $FF in every build, 2026-11-27)
+start = 0xBDB1              # after the hop: BlankRecord, the L4 sword check and per-level items' "LEVEL <n>" line (unused $FF in every build, 2026-11-27)
 
 [imports]
 bank_01 = ["ItemLineEnter"]

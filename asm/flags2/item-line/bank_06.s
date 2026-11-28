@@ -35,7 +35,7 @@ WCR_SLOT_INDEX = $27                ; World_ChangeRupees' LDY #$27, which the ho
 Text := $00                         ; and $01
 TilesLeft := $02
 
-; Entered by JMP from the hop, with the hook's return (into World_ChangeRupees) on top of the stack. Writes the
+; Entered by JMP from ItemLineLevel, with the hook's return (into World_ChangeRupees) on top of the stack. Writes the
 ; line for a new item, or the blank once the timer runs out, and then returns past World_ChangeRupees to its
 ; caller (the row's record has to be alone this frame: the status bar text and the Item Counter both write from
 ; DynTileBuf+0). Otherwise returns to the hook with Y as it was. Both ways go back through SwitchBank to bank 5's
@@ -61,7 +61,7 @@ ItemLineArmed:
     STA Text+1
     LDA ItemLineNames, X
     STA Text
-ItemLineWrite:                      ; ItemLineLevel comes in here with Text at its composed name
+ItemLineWrite:                      ; ItemLineLevel and ItemLineL4Sword come in here with Text at their name
     JSR BlankRecord
 
     ; The show time: half with SHORT_BIT.
@@ -199,12 +199,27 @@ BlankRecord:
 GotTiles:                           ; "GOT " in the font
     .BYTE $10, $18, $1D, $24
 
+; Add L4 Sword's sword has the magical sword's code, so the names table can't tell them apart.
+ItemLineL4Sword:
+    LDA #NO_ITEM
+    STA ItemLineLatch
+    LDA #<L4SwordLine
+    STA Text
+    LDA #>L4SwordLine
+    STA Text+1
+    JMP ItemLineWrite
+
+L4SwordLine:                        ; its length, then "L4 SWORD" in the font
+    .BYTE 8, $15, $04, $24, $1C, $20, $18, $1B, $0D
+
 .SEGMENT "ZORA_F2_ITEM_LINE_LEVEL"
 
 ; Per-level mode only (Triforce Shuffle, Map & Compass Shuffle): the codes $24-$3E, and the generic
 ; compass and map (level 9's) and piece (level 8's). The line is "LEVEL", the number the status bar shows for that
 ; level, then the kind's own name from the table: "GOT LEVEL 4 TRIFORCE". The name is composed after the row's
 ; record in DynTileBuf, then ItemLine writes it from its BlankRecord call. Any other code goes on to ItemLine.
+; The hop lands here every time, ahead of ItemLine, so the level-4 sword is checked first, in any mode: the magical
+; sword's code with the sword level already raised to 4 (asm/asnb/take-l4) reads "GOT L4 SWORD".
 ; shortcut: without ap-items this is the game's own byte ($94 in PRG0, never 1); if a non-ap-items patch ever
 ; writes 1 there, give the item line its own per-seed mode byte.
 ApItemsPerLevelMode := $FD82        ; bank 7: 1 in per-level mode, 0 without (zora/rom/level_items.py)
@@ -220,8 +235,18 @@ TRIFORCE_GAP = 4                    ; $34-$37 are not level items
 TRIFORCE_LEVELS = 7
 PREFIX_TILES = 6                    ; "LEVEL "
 NAME_AT = 1+PREFIX_TILES+2           ; LevelText: its length, "LEVEL ", the digit, a space, then the name
+MAGICAL_SWORD_CODE = $03
+L4_SWORD_LEVEL = 4                  ; Items (InvSword): 4 only with Add L4 Sword
 
 ItemLineLevel:
+    LDA ItemLineLatch
+    CMP #MAGICAL_SWORD_CODE
+    BNE @Mode
+    LDA Items
+    CMP #L4_SWORD_LEVEL
+    BNE @Mode
+    JMP ItemLineL4Sword
+@Mode:
     LDA ApItemsPerLevelMode
     CMP #PER_LEVEL_ON
     BNE @Other                      ; C = 1 from here on when it is on

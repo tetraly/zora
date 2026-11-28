@@ -5,11 +5,12 @@
   - A code in the latch shows its text; bombs, keys, maps and compasses for about 3 seconds; the quiet items, codes
     past the table and $FF (no item) show nothing.
   - With Item Counter on too, both rows show."""
+from dataclasses import replace
 from functools import cache
 
 import pytest
 
-from tests.emulator import CUR_LEVEL, GAME_MODE, GAME_SUBMODE, OBJ_X, OBJ_Y, ROOM_ID, Emulator, Mode
+from tests.emulator import CUR_LEVEL, GAME_MODE, GAME_SUBMODE, ITEMS, OBJ_X, OBJ_Y, ROOM_ID, Emulator, Mode
 from tests.needs import needs_base_rom
 from tests.test_item_line import ON
 from zora.flags import zora_flags
@@ -44,6 +45,9 @@ SHORT_FRAMES = 2 * 90
 NO_ITEM = 0xFF
 PICKUP_FRAMES = 120
 SEED = 3
+PROGRESSIVE_ITEMS_FLAGS = "2.O"   # Progressive Items on: a sword room item shows at the next level
+MAGICAL_SWORD_LEVEL, L4_SWORD_LEVEL = 3, 4
+SWORD_TEST_LEVEL = 9              # its entrance room takes the room item the test sets
 BLANK = bytes([CHAR_TO_BYTE[" "]]) * ROW_TILES
 BOTH = zora_flags.encode(zora_flags.ZoraFlags(show_item_pickups=ThreeState.ON, item_counter=ThreeState.ON))
 
@@ -248,3 +252,51 @@ def test_a_level_map_keeps_the_short_time() -> None:
     emu[LATCH] = 0x2C
     settle(emu, SHOW_FRAMES + SHORT_FRAMES + 10)
     assert emu.nametable(ROW, ROW_TILES) == BLANK
+
+
+@cache
+def l4_rom() -> bytes:
+    """Show Item Pickups with Add L4 Sword, which needs Progressive Items."""
+    zora = zora_flags.encode(replace(zora_flags.decode(PROGRESSIVE_ITEMS_FLAGS), show_item_pickups=ThreeState.ON,
+                                     add_l4_sword=ThreeState.ON))
+    return generate_rom(MVP_BASELINE_LEVEL_ENCODING_OFF, SEED, remember_repo_base_rom(), zora_flag_string=zora).rom
+
+
+def test_the_level_4_sword_from_a_cave_has_its_own_line() -> None:
+    """The shipping take-l4 patch also covers caves: a magical sword ware bought at sword level 3 gives level 4
+    and the row names it L4 SWORD."""
+    from tests.test_bait_in_pool import CAVE_ITEM_IDS, ITEM_INACTIVE, Console
+    from zora.model.enums import Destination
+    from zora.rom.parse.rom_file import parse_rom
+    rom = l4_rom()
+    screen = next(screen.screen_num for screen in parse_rom(rom).overworld.screens
+                  if screen.destination == Destination.WOOD_SWORD_CAVE)
+    console = Console(rom)
+    console.emu[ITEMS] = MAGICAL_SWORD_LEVEL
+    console.enter_cave(screen)
+    position = next(position for position in range(3) if console.emu[CAVE_ITEM_IDS + position] != ITEM_INACTIVE)
+    console.emu[CAVE_ITEM_IDS + position] = Item.MAGICAL_SWORD     # whatever this seed's cave holds
+    console.take_ware(position)
+    for _ in range(GONE_FRAMES):
+        console.emu.run(1)
+        if console.emu.nametable(ROW, ROW_TILES) == row_for("GOT L4 SWORD"):
+            break
+    else:
+        pytest.fail("the row never named the level-4 sword")
+    assert console.emu[ITEMS] == L4_SWORD_LEVEL
+
+
+@pytest.mark.parametrize(("sword", "text"), [(2, "GOT MAGICAL SWORD"), (3, "GOT L4 SWORD")])
+def test_the_level_4_sword_has_its_own_line(sword: int, text: str) -> None:
+    """A sword room item taken at sword level 2 gives the magical sword; at level 3 it is Add L4 Sword's,
+    which has the same item code. Generated with Add L4 Sword, so the shipping patches are tested."""
+    from tests.test_flags2_emulator import WOODEN_SWORD_ITEM
+    from tests.test_progressive_emulator import Game
+    game = Game(l4_rom())
+    game.emu[ITEMS] = sword
+    game.enter_level(SWORD_TEST_LEVEL)
+    game.reload_room_with_item(WOODEN_SWORD_ITEM)
+    game.take_room_item()
+    settle(game.emu, SHOW_FRAMES)
+    assert game.emu[ITEMS] == sword + 1
+    assert game.emu.nametable(ROW, ROW_TILES) == row_for(text)
