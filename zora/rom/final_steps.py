@@ -28,6 +28,7 @@ from ..model.game_world import GameWorld
 from . import (
     archipelago_logo,
     bait_count,
+    cave_palette,
     code_patches,
     credits_staff,
     extra_layouts,
@@ -35,7 +36,9 @@ from . import (
     harder_bosses,
     hidden_tiles,
     item_counter,
+    item_line,
     item_sprites,
+    level_items,
     mirror_overworld,
     opening_story,
     overworld_crossings,
@@ -84,6 +87,8 @@ def write_code_patches(rom: bytearray, world: GameWorld, settings: FinalSettings
     story is ZORA's, the same on every seed (opening_story), and the ending credits hold the
     Randomizer Staff box (fp-credits-01's tables, credits_staff)."""
     config = settings.config
+    # a finished ROM written again: the caves' screen back to the one PRG0 (or the flip) names
+    cave_palette.restore_cave_screen(rom, mirror_overworld.is_mirrored(rom))
     if mirror_overworld.is_mirrored(rom):
         # a mirrored ROM written again: the patches below go over PRG0's layout rows and code bytes
         mirror_overworld.unmirror_image(rom)
@@ -102,7 +107,9 @@ def write_code_patches(rom: bytearray, world: GameWorld, settings: FinalSettings
     for address, data in fairy_refill.fairy_refill_writes():
         rom[address:address + len(data)] = data
     for address, data in owner_patches.owner_patch_writes(config.owner_flags, config.level_9_entrance_sword,
-                                                          config.archipelago_rom):
+                                                          config.archipelago_rom,
+                                                          config.archipelago_rom or bool(config.per_level_shown),
+                                                          per_level=bool(config.per_level_shown)):
         rom[address:address + len(data)] = data
     if LOST_HILLS in config.owner_flags:
         # the layouts $7C-$7F its routine reads: $0B's own copies of $7B and $0A (extra_layouts)
@@ -110,13 +117,24 @@ def write_code_patches(rom: bytearray, world: GameWorld, settings: FinalSettings
             rom[address:address + len(data)] = data
     for address, data in harder_bosses.harder_writes(config.harder_bosses, config.harder_ganon):
         rom[address:address + len(data)] = data
+    if item_line.ITEM_LINE_FLAG in config.owner_flags:
+        for address, data in item_line.item_line_writes(item_line.PEGASUS_BOOTS_FLAG in config.owner_flags):
+            rom[address:address + len(data)] = data
     if config.item_counter_table:
         for address, data in item_counter.item_counter_writes(config.item_counter_table):
             rom[address:address + len(data)] = data
     for address, data in opening_story.story_writes(rom):
         rom[address:address + len(data)] = data
-    if config.foreign_logo:
+    if config.archipelago_rom:
         for address, data in archipelago_logo.logo_writes():
+            rom[address:address + len(data)] = data
+    if config.per_level_shown:
+        for address, data in level_items.per_level_writes(config.per_level_shown, rom):
+            rom[address:address + len(data)] = data
+        for address, data in level_items.compass_room_writes(config.per_level_compass_rooms):
+            rom[address:address + len(data)] = data
+    if config.archipelago_rom or config.per_level_shown:
+        for address, data in level_items.bomb_upgrade_writes(rom, config.bomb_upgrade_sellers):
             rom[address:address + len(data)] = data
     if config.bait_in_pool:
         for address, data in bait_count.bait_count_writes():
@@ -153,13 +171,16 @@ def write_code_patches(rom: bytearray, world: GameWorld, settings: FinalSettings
         # last of the code patches: the pictures as everything before leaves them (FP-SPRITE-01)
         assert config.item_sprites_key is not None
         for address, data in item_sprites.item_sprite_writes(rom, config.item_appearance,
-                                                             Rng(config.item_sprites_key),
-                                                             logo=config.foreign_logo):
+                                                             Rng(config.item_sprites_key)):
             rom[address:address + len(data)] = data
     if world.overworld_mirrored:
         # Mirror Overworld (B06): the flip's part the model does not hold, after every write to the
         # overworld (the crossings, the hidden tiles: OW-MIR-06) and before the level encoding
         mirror_overworld.mirror_image(rom)
+    # last: the caves' colors from a screen the overworld writes above left with PRG0's palettes
+    # (Extra Raft Blocks paints $44's inside brown; cave_palette)
+    for address, data in cave_palette.cave_screen_writes(rom):
+        rom[address:address + len(data)] = data
 
 
 def uphill_battle_writes(config: GameConfig, rom: bytes | bytearray) -> list[tuple[int, bytes]]:
