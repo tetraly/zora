@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
- "revision": 2,
- "updatedAt": "2026-11-21T15:46:22Z",
+ "revision": 3,
+ "updatedAt": "2026-12-16T01:10:31Z",
  "flagsets": [
   {
    "name": "All Swords No Boards",
@@ -97,6 +97,20 @@
     {
      "flags": "oIbnPfPb01Hll3D29Bc2!etrojQOSjJQZUULH",
      "zora": "18.1DzN7gO9LZ4p",
+     "isLatest": true
+    }
+   ]
+  },
+  {
+   "name": "La Hora De ZORA",
+   "description": null,
+   "shortcuts": [
+    "lahoradezora"
+   ],
+   "strings": [
+    {
+     "flags": "oIcvPD4avxVX6Dp2A3GR3TKC3ncf2PZFmNSTB",
+     "zora": "24.cP!!Rg3Y5kUV!",
      "isLatest": true
     }
    ]
