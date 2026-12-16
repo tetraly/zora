@@ -4021,10 +4021,7 @@
      }
     ],
     "default": 0,
-    "beta_values": [
-     1,
-     2
-    ]
+    "beta_values": []
    },
    {
     "key": "triforce_shuffle",
@@ -4040,10 +4037,7 @@
     ],
     "random_values": [],
     "default": 0,
-    "beta_values": [
-     1,
-     2
-    ]
+    "beta_values": []
    },
    {
     "key": "map_compass_shuffle",
@@ -4059,10 +4053,7 @@
     ],
     "random_values": [],
     "default": 0,
-    "beta_values": [
-     1,
-     2
-    ]
+    "beta_values": []
    },
    {
     "key": "bomb_upgrades_in_pool",
@@ -4103,10 +4094,7 @@
      }
     ],
     "default": 0,
-    "beta_values": [
-     1,
-     2
-    ]
+    "beta_values": []
    },
    {
     "key": "retry_only",
