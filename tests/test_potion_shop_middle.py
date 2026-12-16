@@ -75,7 +75,7 @@ def test_zora_mode_sells_the_middle_ware_once_and_leaves_it_empty_without_the_fl
     assert one_time_bits(with_flag) == [False, True, False]
     assert potion_shop(parse_rom(without).overworld).middle is None
     table = slice(ONE_TIME_WARES, ONE_TIME_WARES + 3)
-    assert without[table] == base[table]          # fp-prog-01 is not written: PRG0's bytes
+    assert without[table] == bytes(3)             # fp-prog-01 is in every ROM, here with no one-time ware
 
 
 # --- in the emulator ----------------------------------------------------------------------------

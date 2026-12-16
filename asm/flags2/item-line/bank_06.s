@@ -5,7 +5,7 @@
 
 .SEGMENT "ZORA_F2_ITEM_LINE"
 
-; ZORA Show Item Pickups: the status bar's top row says what Link just took.
+; ZORA Show Item Pickups in HUD: the status bar's top row says what Link just took.
 ;
 ; The seed's table (asm/rom_space.toml site "item-line-names"; zora/rom/item_line.py):
 ;   ITEM_CODES low bytes, then ITEM_CODES high bytes: each item code's name, or a high byte of 0 for no line;

@@ -104,7 +104,8 @@ def test_a_different_revision_is_reported_as_different(source: Path) -> None:
     assert "output DIFFERS from different" in done.stdout
     # Each hashed field counted apart (a change to the documents and logs alone shows as ROMs 0)
     assert re.search(r"output DIFFERS from different: ROMs \d+ of 3 \(seeds \d+ of 2, matrix \d+ of 1\), "
-                     r"seed documents \d+ of 1, spoiler logs \d+ of 1$", done.stdout.strip()), done.stdout
+                     r"seed documents \d+ of 1, spoiler logs \d+ of 1; PRG0 ROMs only$",
+                     done.stdout.strip()), done.stdout
 
 
 def test_an_identical_revision_passes(source: Path) -> None:
@@ -208,7 +209,7 @@ def test_the_parent_comparison_names_the_parent(source: Path) -> None:
     done = _in_copy(source, sys.executable, "scripts/compare_revision.py", "parent", *SMALL)
     assert done.returncode == 0, done.stdout + done.stderr
     assert done.stdout.strip().splitlines()[-1] == \
-        f"compare_revision: output identical to {_commit(source, 'same')[:12]} (the parent)"
+        f"compare_revision: output identical to {_commit(source, 'same')[:12]} (the parent); PRG0 ROMs only"
 
 
 def test_no_output_input_changed_compares_nothing(source: Path) -> None:

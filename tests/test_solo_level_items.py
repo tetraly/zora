@@ -6,14 +6,17 @@ from functools import cache
 
 import pytest
 
+from tests.needs import needs_encoder
 from tests.seed_rotation import chunk_id, chunks, sweep_seeds
 from zora import archipelago
+from zora.flags import zora_flags
 from zora.flags.codec import decode as decode_z1r
 from zora.flags.codec import encode as encode_z1r
 from zora.flags.fields import ItemShuffleScope, PinnedItem, ThreeState
 from zora.flags.zora_flags import LevelItemShuffle, ZoraFlags, decode, encode
 from zora.generate import pipeline
 from zora.generate.finish import Foreign, ItemClass, refusals
+from zora.generate.pipeline import FlagsRefused
 from zora.generate.places import item_pool, read_item
 from zora.generate.solo_assignment import acts, identity, level_items_moved, solo_assignment
 from zora.generate.steps.shuffle_items import MINOR_ITEMS
@@ -93,13 +96,157 @@ def test_a_pinned_place_keeps_its_item() -> None:
     assert solo_assignment(built)["Coast"] == Item.BOW
 
 
-def test_item_shuffle_none_leaves_the_switches_idle() -> None:
-    assert not acts(_built(z1r(ItemShuffleScope.NONE), 1))
-    assert acts(_built(z1r(ItemShuffleScope.FULL), 1))
-
-
 BETWEEN = encode(ZoraFlags(triforce_shuffle=LevelItemShuffle.BETWEEN_LEVELS,
                            map_compass_shuffle=LevelItemShuffle.BETWEEN_LEVELS))
+# Race funky-vire-5714 (made on 2.0.2): Item Shuffle Random (C06 = 4) without No Vanilla, which drew None, and
+# Triforce Shuffle and Map & Compass Shuffle at Between levels; 2.0.2 dropped both shuffles (decision 21, overturned)
+RACE_FLAGS = "oIlzGfv7V85bxG6s7hnqRzftj0pY47Rzxip2P"
+RACE_ZORA = "23.HTR!9XZ2WqLS9"
+RACE_SEED = 1564377235206117137
+BOTH_BETWEEN = (LevelItemShuffle.BETWEEN_LEVELS, LevelItemShuffle.BETWEEN_LEVELS)
+
+
+def test_item_shuffle_none_asked_still_swaps_the_level_items() -> None:
+    """Tetra's ruling (2026-11-29, overturning decision 21): under Item Shuffle: None Between levels acts: nothing
+    joins the pool, the swaps are drawn, and the solo assignment runs (and moves nothing)."""
+    built = _built(z1r(ItemShuffleScope.NONE), 1, BETWEEN)
+    assert built.plan.settings.option("C06") == int(ItemShuffleScope.NONE)
+    assert pipeline.level_item_shuffles(built.plan) == BOTH_BETWEEN
+    extras = pipeline.extra_options(built.plan)
+    assert not extras.add_triforces_to_pool and not extras.add_maps_compasses_to_pool
+    assert not level_items_moved(built)
+    assert not extras.level_swaps.is_identity
+    assert acts(built)
+    assert solo_assignment(built) == identity(built)
+
+
+@needs_encoder
+def test_item_shuffle_none_drawn_by_random_still_swaps_the_level_items() -> None:
+    """The race's own case: Item Shuffle Random drew None, and Between levels acts."""
+    chosen = pipeline.plan(RACE_FLAGS, RACE_SEED, RACE_ZORA)
+    assert decode_z1r(RACE_FLAGS).option("C06") == int(ItemShuffleScope.RANDOM)
+    assert not decode(RACE_ZORA).item_shuffle_no_vanilla
+    assert chosen.settings.option("C06") == int(ItemShuffleScope.NONE)
+    assert pipeline.level_item_shuffles(chosen) == BOTH_BETWEEN
+    assert not pipeline.level_swaps(chosen).is_identity
+
+
+ANYWHERE_ALONE = {"triforce": ZoraFlags(triforce_shuffle=LevelItemShuffle.ANYWHERE),
+                  "map_compass": ZoraFlags(map_compass_shuffle=LevelItemShuffle.ANYWHERE)}
+
+
+def _refusals(scope: ItemShuffleScope, flags: ZoraFlags) -> list[str]:
+    try:
+        pipeline.plan(z1r(scope), 1, encode(flags))
+    except FlagsRefused as refused:
+        return list(refused.reasons)
+    return []
+
+
+@pytest.mark.parametrize("scope", [ItemShuffleScope.NONE, ItemShuffleScope.RANDOM])
+@pytest.mark.parametrize("which", sorted(ANYWHERE_ALONE))
+def test_anywhere_is_refused_with_item_shuffle_none_or_random(scope: ItemShuffleScope, which: str) -> None:
+    """Tetra's ruling (2026-11-30): Anywhere needs a pool to join, so with Item Shuffle: None, or plain Random, which
+    may draw None, scripts are refused before generation with a reason naming both settings and the way out."""
+    flags = ANYWHERE_ALONE[which]
+    label = {"triforce": "Triforce Shuffle", "map_compass": "Map & Compass Shuffle"}[which]
+    expected = zora_flags.level_items_anywhere_conflict_message(
+        {"triforce": zora_flags.TRIFORCE_SHUFFLE_FIELD, "map_compass": zora_flags.MAP_COMPASS_SHUFFLE_FIELD}[which])
+    assert _refusals(scope, flags) == [expected]
+    assert expected.startswith(f"{label}: Anywhere cannot be used with Item Shuffle: None or Random")
+    assert "Random (No Vanilla), Item Only, Intra-Dungeon or Full" in expected
+    assert expected.endswith(f"or set {label} to Between levels or Off.")
+
+
+def test_both_at_anywhere_give_both_reasons() -> None:
+    assert len(_refusals(ItemShuffleScope.NONE, ZoraFlags(triforce_shuffle=LevelItemShuffle.ANYWHERE,
+                                                          map_compass_shuffle=LevelItemShuffle.ANYWHERE))) == 2
+
+
+@pytest.mark.parametrize("scope", [ItemShuffleScope.DUNGEON_ITEMS_ONLY, ItemShuffleScope.WITHIN_EACH_DUNGEON,
+                                   ItemShuffleScope.FULL, ItemShuffleScope.RANDOM])
+def test_anywhere_is_allowed_with_a_pool(scope: ItemShuffleScope) -> None:
+    """Item Only, Intra-Dungeon and Full, and Random (No Vanilla), which never draws None, allow Anywhere; Between
+    levels is allowed with every Item Shuffle."""
+    from dataclasses import replace
+    for flags in ANYWHERE_ALONE.values():
+        asked = replace(flags, item_shuffle_no_vanilla=True) if scope is ItemShuffleScope.RANDOM else flags
+        assert _refusals(scope, asked) == [], (scope, asked)
+    for every in ItemShuffleScope:
+        assert _refusals(every, decode(BETWEEN)) == [], every
+
+
+def test_the_page_shows_the_refusal_and_keeps_generate_off() -> None:
+    """The page (form_state, which the worker answers with): the combination is a conflict named at both settings,
+    and generateRefusals holds its reason, which keeps Generate off (canGenerate). A link or race room with it
+    loads as it is: both strings are kept, nothing is changed for the player."""
+    from zora.flags import form
+    flags, zora = z1r(ItemShuffleScope.RANDOM), encode(ANYWHERE_ALONE["triforce"])
+    state = form.form_state(flags, zora)
+    message = zora_flags.level_items_anywhere_conflict_message(zora_flags.TRIFORCE_SHUFFLE_FIELD)
+    assert state["ok"] and state["flags"] == flags and state["zora"]["flags"] == zora
+    assert state["fields"]["C06"]["value"] == int(ItemShuffleScope.RANDOM)
+    assert state["zora"]["values"][zora_flags.TRIFORCE_SHUFFLE_FIELD] == int(LevelItemShuffle.ANYWHERE)
+    assert {"message": message, "fields": [zora_flags.TRIFORCE_SHUFFLE_FIELD, "C06"]} in state["zora"]["conflicts"]
+    assert message in state["generateRefusals"]
+    allowed = form.form_state(z1r(ItemShuffleScope.FULL), zora)
+    assert allowed["zora"]["conflicts"] == [] and allowed["generateRefusals"] == []
+
+
+def test_no_draw_of_settings_makes_the_combination() -> None:
+    """The places that draw or pick settings for a player never give Anywhere with Item Shuffle None or plain Random:
+    the presets (the page's and the race bots' presets.json, made from them), Archipelago (Item Shuffle is always
+    Full there, whatever its own random draws for the two shuffles), and the ZORA "?" draws (the two shuffles have
+    no "?" value; Item Shuffle's own Random is the asked value the refusal reads)."""
+    from zora.flags import form
+    for preset in form.presets():
+        conflicts = zora_flags.level_items_anywhere_conflicts(decode(preset["zoraFlags"]), decode_z1r(preset["flags"]))
+        assert not conflicts, preset["name"]
+    assert archipelago.FIXED_OPTIONS["C06"] == ItemShuffleScope.FULL
+    for value in LevelItemShuffle:
+        flags = ZoraFlags(triforce_shuffle=value, map_compass_shuffle=value)
+        assert not zora_flags.level_items_anywhere_conflicts(flags, decode_z1r(archipelago.DEFAULT_FLAGS)), value
+    assert not set(zora_flags.THREE_STATE_FIELDS) & set(zora_flags.LEVEL_ITEM_SHUFFLE_FIELDS)
+
+
+@needs_encoder
+def test_the_race_seed_swaps_its_level_items(base: bytes) -> None:
+    """Seed-pinned: race funky-vire-5714's flags and seed. Each level holds the drawn level's piece, map and compass
+    at the spot it held in the race (which kept every level's own). Read from the seed's plain twin (its level data
+    is encoded): the ROM generate_rom writes for a seed with a spoiler log, finished from the same build."""
+    from dataclasses import replace
+    chosen = pipeline.plan(RACE_FLAGS, RACE_SEED, RACE_ZORA)
+    swaps = pipeline.level_swaps(chosen)
+    assert swaps.triforce == (2, 4, 8, 6, 7, 5, 1, 3)
+    assert swaps.map == (6, 1, 3, 4, 9, 7, 8, 2, 5)
+    assert swaps.compass == (4, 5, 8, 9, 2, 7, 3, 1, 6)
+    pipeline.generate_rom(RACE_FLAGS, RACE_SEED, base, zora_flag_string=RACE_ZORA)    # the race ROM still finishes
+    built = pipeline.build(chosen, base)
+    plain_plan = pipeline.unencoded(chosen)
+    plain = pipeline.finish(replace(built, plan=plain_plan), base, solo_assignment(built), solo=True,
+                            finish_seed=chosen.generation_seed)
+    world = parse_rom(plain, plain_plan.config)
+    found: dict[int, dict[str, tuple[LevelItemKind, int]]] = {}
+    for level in world.levels:
+        spots = [(f"${room.room_num:02X}", room.item) for room in level.rooms if room.item in LEVEL_ITEMS]
+        spots += [(f"stair ${stair.return_dest:02X}", stair.item) for stair in level.block.staircases
+                  if stair.return_dest in level.room_nums and stair.item in LEVEL_ITEMS]
+        for spot, item in spots:
+            kind_level = level_of(item)
+            assert kind_level is not None
+            found.setdefault(level.level_num, {})[spot] = kind_level
+    T, M, C = LevelItemKind.TRIFORCE, LevelItemKind.MAP, LevelItemKind.COMPASS
+    assert found == {
+        1: {"stair $38": (T, 2), "$5B": (M, 6), "$2A": (C, 4)},
+        2: {"$55": (T, 4), "$73": (M, 1), "$25": (C, 5)},
+        3: {"stair $48": (T, 8), "$48": (M, 3), "$78": (C, 8)},
+        4: {"$5C": (T, 6), "$19": (M, 4), "$1C": (C, 9)},
+        5: {"stair $1E": (T, 7), "$5E": (M, 9), "$3E": (C, 2)},
+        6: {"$30": (T, 5), "$50": (M, 7), "$20": (C, 7)},
+        7: {"$48": (T, 1), "$2A": (M, 8), "$19": (C, 3)},
+        8: {"$5E": (T, 3), "$6A": (M, 2), "$6D": (C, 1)},
+        9: {"$67": (M, 5), "$75": (C, 6)},
+    }
 
 
 @pytest.mark.parametrize("seed", SEEDS)

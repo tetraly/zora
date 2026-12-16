@@ -1089,7 +1089,8 @@ PAGE_CHOICES: dict[str, tuple[str, dict[str, Any]]] = {
     "cropGuide": ("crop_guide", {"on": True, "off": False}),
     "music": ("music", {"on": Music.ON, "off": Music.OFF}),
     # Look and feel's Graphics theme: the page's and Archipelago's (read at the world's build, P3)
-    "graphicsTheme": ("graphics_theme", {"off": GraphicsTheme.OFF, "halloween": GraphicsTheme.HALLOWEEN}),
+    "graphicsTheme": ("graphics_theme", {"off": GraphicsTheme.OFF, "halloween": GraphicsTheme.HALLOWEEN,
+                                         "festive": GraphicsTheme.FESTIVE}),
 }
 PAGE_TUNIC_SLOTS = ("greenTunic", "blueRingTunic", "redRingTunic")
 PAGE_HEART_SLOT = "heart"

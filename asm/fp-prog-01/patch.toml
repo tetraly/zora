@@ -1,4 +1,5 @@
-# ZORA Progressive items, caves and shops (docs/progressive-patches.md): wares at their line's next level, one-time wares sold once.
+# ZORA Progressive items, caves and shops (docs/progressive-patches.md): wares at their line's next level, one-time wares sold once,
+# and a ware the player can't gain from shown free with a blank price, Progressive Items on or off.
 # asm/README.md describes this file.
 
 [[segment]]
@@ -15,7 +16,7 @@ start = 0xBEE0
 name = "cave-flags"
 offset = 0x04658
 length = 3
-note = "The cave's flags are stored through StoreCaveFlagsAndFixUpWares, which also shows each ware at its line's next level and hides a one-time ware already bought."
+note = "The cave's flags are stored through StoreCaveFlagsAndFixUpWares, which also shows each ware at its line's next level, hides a one-time ware already bought and prices a ware the player can't gain from at 0 (a blank price)."
 code = """
     JSR StoreCaveFlagsAndFixUpWares
 """
@@ -27,4 +28,78 @@ length = 3
 note = "Taking a ware also goes through TakeWareAndMarkBought, which marks a one-time shop ware bought."
 code = """
     JSR TakeWareAndMarkBought
+"""
+
+[[hook]]
+name = "ware-check"
+offset = 0x064BB
+length = 85
+note = "PRG0's unused $FF block before CommonCodeBlock_Bank1 (after Swordlish's text, $A480-$A4AF, whose last five bytes the hook keeps as $FF): WareGivesNothing and its table of permanent items at $A4B0, the block's other bytes kept."
+code = """
+ITEM_RECORDER = $05
+ITEM_BOW = $0A
+ITEM_MAGIC_KEY = $0B
+ITEM_RAFT = $0C
+ITEM_LADDER = $0D
+ITEM_WAND = $10
+ITEM_BOOK = $11
+ITEM_POWER_BRACELET = $14
+ITEM_MAGICAL_SHIELD = $1C
+SWORDLISH_TEXT_TAIL = 5             ; $A4AB-$A4AF, the hook's first line's bytes before $A4B0
+WARE_CHECK_BYTES = 80               ; $A4B0 to the block's end, $A4FF
+
+    .RES SWORDLISH_TEXT_TAIL, $FF ; $A4AB-$A4AF: Swordlish's text, when written
+
+; Called by StoreCaveFlagsAndFixUpWares for each ware. A and [03]: the ware's item ID as placed.
+; Returns C set when the player can't gain from the ware, and [03]: the item to show, the
+; next level of its line with Progressive Items on, else the item as placed. Can't gain:
+;   - an upgrade at or below the level owned: its line's top level held, or, with
+;     Progressive Items off, a level the player already has (a wooden sword with the white,
+;     a blue ring with the red, the wooden boomerang with either);
+;   - a permanent item the player owns, read from the inventory now (a Like Like may have
+;     eaten the magical shield).
+; ResolveProgressive's shared body does every line lookup, whatever the on/off byte says.
+; Keeps X; uses Y, [00] and [01].
+WareGivesNothing:
+    JSR ResolveProgressiveBody  ; A: the line's next level; [01]: the top level held
+    BCC @Permanent
+    LDY ZORA_B1_ProgressiveItems
+    BEQ @CompareLevels          ; Off: the ware stays as placed.
+    STA $03                     ; On: show the next level.
+@CompareLevels:
+    CMP $03                     ; The next level past the ware: the player has its level
+    BEQ @TopLevel               ; (only with Progressive Items off, where nothing is swapped).
+    BCS @Return
+@TopLevel:
+    LDA $01
+    CMP #$01                    ; C set: the line's top level is held.
+@Return:
+    RTS
+
+; Not in a line: A is the item ID, and for an ID below the line limit the body has left its
+; inventory slot in [01] (every permanent item's is).
+@Permanent:
+    LDY #PERMANENT_ITEM_COUNT-1
+@FindPermanent:
+    CMP PermanentItems, Y
+    BEQ @Owned
+    DEY
+    BPL @FindPermanent
+    CLC                         ; Not a permanent item.
+    RTS
+@Owned:
+    LDY $01
+    LDA Items, Y
+    CMP #$01                    ; C set: the player has it.
+    RTS
+
+; The items a second copy of gives nothing: the recorder, bow, magic key, raft, ladder, wand,
+; book, power bracelet and magical shield. Not the letter (taken again it would read unused),
+; the bait (used up), maps, compasses or Triforce pieces.
+PermanentItems:
+    .BYTE ITEM_RECORDER, ITEM_BOW, ITEM_MAGIC_KEY, ITEM_RAFT, ITEM_LADDER
+    .BYTE ITEM_WAND, ITEM_BOOK, ITEM_POWER_BRACELET, ITEM_MAGICAL_SHIELD
+PERMANENT_ITEM_COUNT = * - PermanentItems
+WareGivesNothingEnd:
+    .RES WARE_CHECK_BYTES - (WareGivesNothingEnd - WareGivesNothing), $FF
 """

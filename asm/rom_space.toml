@@ -502,6 +502,12 @@ first = 0xFFC3
 last = 0xFFD5
 what = "Music: Random only: ZORA's $FFC0-$FFD2 code, moved 3 bytes on past lozft's bank switch (lozft.SET_ITEM_ROUTINES)"
 
+# Show Item Pickups in HUD (TheGobOne, tetraly/zora#34, ZORA flag version 24, 2.0.3) was reserved here, bank 6
+# $B150-$B3FF and $BDAE-$BE7F, until its patch landed. Its own rows now hold both ranges whole: the
+# slots of asm/flags2/item-line (ZORA_F2_ITEM_LINE $B150-$B23F, ZORA_F2_ITEM_LINE_HOP_B6 $BDAE-$BDB0,
+# ZORA_F2_ITEM_LINE_LEVEL $BDB1-$BE7F) and the site item-line-names ($B240-$B3FF), so no reservation
+# is left (docs/rom-map.md, Code patches, the item-line rows).
+
 # The co-op hooks replace whole instructions: the PRG0 instructions they touch, which ZORA leaves as
 # they are too. The hook at $ED8A starts on the operand of the instruction at $ED89; the others
 # start and end on instruction boundaries.
@@ -709,6 +715,27 @@ owner = "flags2:ring-color"
 bank = 5
 first = 0xBC80
 last = 0xBCBF
+
+[[slot]]
+segment = "ZORA_FP_AITEM_01_MODE"
+owner = "series:fp-aitem-01"
+bank = 6
+first = 0xB400
+last = 0xB562
+
+[[slot]]
+segment = "ZORA_FP_AITEM_01_MENU"
+owner = "series:fp-aitem-01"
+bank = 5
+first = 0xBDB2
+last = 0xBDBF
+
+[[slot]]
+segment = "ZORA_FP_AITEM_01_OPEN"
+owner = "series:fp-aitem-01"
+bank = 5
+first = 0xBEF7
+last = 0xBEFE
 
 [[slot]]
 segment = "ZORA_F2_ITEM_LINE"
@@ -967,6 +994,13 @@ first = 0x9F44
 last = 0x9F52
 
 [[slot]]
+hook = "fp-prog-01.ware-check"
+owner = "series:fp-prog-01"
+bank = 1
+first = 0xA4B0
+last = 0xA4E3
+
+[[slot]]
 hook = "fp-fix-04.take-power-triforce"
 owner = "series:fp-fix-04"
 bank = 7
@@ -984,7 +1018,7 @@ bank = 6
 first = 0xB240
 last = 0xB3FF
 source = "zora.rom.item_line:TABLE"
-what = "Show Item Pickups' texts for each item code (ZORA flag show_item_pickups; asm/flags2/item-line), up to the end of the owner's reservation $B150-$B3FF"
+what = "Show Item Pickups in HUD's texts for each item code (ZORA flag show_item_pickups; asm/flags2/item-line), up to the end of the owner's reservation $B150-$B3FF"
 
 [[site]]
 name = "item-counter-table"
@@ -1115,6 +1149,14 @@ source = "zora.rom.sword_states:GANON_WAND_ROUTINE"
 what = "Ganon's wand test (C07 = 3; FP-WOOD-03)"
 
 [[site]]
+name = "hidden-tiles-solid"
+bank = 4
+first = 0xBE00
+last = 0xBE3F
+source = "zora.rom.hidden_tiles:SOLID_ROUTINE"
+what = "Change Hidden OW Tiles' shove and step tile test (B89; FP-VIS-01 step 2), or with B89 off the graphics theme's un-shared squares' test (theme_squares.py)"
+
+[[site]]
 name = "overworld-wizzrobe"
 bank = 4
 first = 0xBF00
@@ -1159,7 +1201,7 @@ bank = 3
 first = 0xAC00
 last = 0xAE3F
 source = "zora.rom.hidden_tiles:SWAP_ROUTINE"
-what = "Change Hidden OW Tiles' swap of background tiles $30-$3F at each level load, and its two 256-byte copies (B89; FP-VIS-01 step 4)"
+what = "Change Hidden OW Tiles' swap of background tiles $30-$3F at each level load, and its two 256-byte copies (B89; FP-VIS-01 step 4), or with B89 off the graphics theme's un-shared squares (theme_squares.py)"
 
 [[site]]
 name = "archipelago-slot-identity"

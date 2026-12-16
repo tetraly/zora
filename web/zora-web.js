@@ -80,6 +80,15 @@ const LINK_MODE = "mode";
 const LINK_SEED = "seed";
 const SEED_LIMIT = 2n ** 64n;
 const SHARED_LINK = "the shared link";
+// ?race=<room>: a racetime.gg zora room (?race=magic-boomstick-5167), whose seed and both flag strings
+// the page reads from the room's race info, as the race bot (TTPBot, ZoraBot before it) wrote them
+// there. Only when the link names neither flag string nor a seed (those win) and only in single player:
+// a multiworld race draws its seed in Archipelago, so there ?race= is ignored (raceRoom).
+const LINK_RACE = "race";
+const RACETIME_CATEGORY = "https://racetime.gg/zora/";
+// How long the page waits for racetime.gg before starting with the default flags: a hung request
+// otherwise leaves the page with no flags at all, and Generate off.
+const RACE_LOOKUP_TIMEOUT_MS = 10000;
 // zora.apworld's link comes with the metadata (zora_web.multiworld.apworld_url: this version's GitHub
 // release asset). The test channel has no GitHub release until promotion: its page links the
 // zora.apworld and release notes published beside it (TEST_CHANNEL_ASSETS, from the same commit;
@@ -157,13 +166,18 @@ worker.onmessage = (event) => {
     metadata = message.metadata;
     metadata.multiworld = message.multiworld;
     showWorldLinks();
-    restoreBaseRom();
+    // A race's outcome is written after the remembered ROM's own status line, so it is the one left showing;
+    // while the lookup still waits, that line gives way to the lookup's again.
+    const romRestored = restoreBaseRom().catch(() => {}).then(() => { if (raceWaiting) status(raceWaiting); });
     flagTabsRequest.then((flagTabs) => {
       buildForm(flagTabs);
       status(`Ready in ${(window.zoraTimings.readyMs / 1000).toFixed(1)} s. ` +
-             (mode === MULTIWORLD ? "Choose your settings and player name."
+             (raceWaiting ? raceWaiting
+              : mode === MULTIWORLD ? "Choose your settings and player name."
               : baseRom ? "Base ROM remembered from your last visit." : "Choose the base ROM."));
-      if (sharedLink.flags !== null || sharedLink.zoraFlags !== null) {
+      if (raceRequest) {
+        Promise.all([raceRequest, romRestored]).then(([race]) => applyRace(race));
+      } else if (sharedLink.flags !== null || sharedLink.zoraFlags !== null) {
         $("zora-flags").value = sharedLink.zoraFlags || "";
         loadFlags(sharedLink.flags || metadata.defaultFlags, { rewrite: true, start: true, name: SHARED_LINK });
       } else {
@@ -790,7 +804,8 @@ function showZoraState(zora, { rewrite }) {
   }
   showUnavailable(zora.unavailable || []);
   const messages = new Map();      // setting -> the conflicts that name it
-  for (const { message, fields } of zora.conflicts) {
+  const conflicts = appliedConflicts(zora.conflicts);
+  for (const { message, fields } of conflicts) {
     for (const name of fields) messages.set(name, [...(messages.get(name) || []), plainText(message)]);
   }
   for (const [name, texts] of messages) {
@@ -802,7 +817,7 @@ function showZoraState(zora, { rewrite }) {
   }
   showWarnings(zora.warnings || [], messages);
   showForced(zora.forced || []);
-  markConflictTabs(conflictTabs(zora.conflicts));
+  markConflictTabs(conflictTabs(conflicts));
   musicLocked = Number(zora.values.disable_custom_music) === 1;     // Disable Custom Music
   refreshMusicRows();
 }
@@ -852,6 +867,13 @@ function showWarnings(warnings, refused) {
       else control.reason.textContent = [control.reason.textContent, text].filter(Boolean).join(" ");
     }
   }
+}
+
+// The conflicts that apply in this mode. In multiworld mode a conflict naming a setting Archipelago leaves out
+// (hiddenInMultiworld: Item Shuffle, which is always Full there) does not: the YAML never carries that setting, as
+// with Anywhere beside the page's Item Shuffle: None or Random (zora_flags.level_items_anywhere_conflicts).
+function appliedConflicts(conflicts) {
+  return conflicts.filter(({ fields }) => !fields.some((id) => hiddenInMultiworld(id)));
 }
 
 // The tabs holding a setting some conflict names: ZORA extras for ZORA's own, the flag's tab for a Z1R one.
@@ -968,9 +990,12 @@ const PLAYER_CHOICES = [
     help: "A white square in each corner of the file-select screen and a blue one just inside each. Crop " +
           "your emulator's or capture setup's overscan until the white squares are gone and the blue ones " +
           "still show. Off: the corners are plain." },
-  { key: "graphicsTheme", label: "Graphics theme", default: "off", choices: [["off", "Off"], ["halloween", "Halloween"]],
+  { key: "graphicsTheme", label: "Graphics theme", default: "off", choices: [["off", "Off"], ["halloween", "Halloween"], ["festive", "Festive"]],
     help: "Halloween: ZeroMeaning's Halloween art from Z1M1 for the overworld, the dungeons, the bosses and " +
-          "Ganon, with Ganon's own colors. It changes only how the game looks: the same seed plays the same." },
+          "Ganon, with Ganon's own colors. Festive: ZeroMeaning's Christmas art from Z1M1 for the same, with " +
+          "Ganon as a roast turkey, and the first quest's level 1-6 screens in red and white. " +
+          "With Change Hidden OW Tiles off, either draws the stumps and dungeon entrances " +
+          "whole, as in Z1M1. Either changes only how the game looks: the same seed plays the same." },
   { key: "music", label: "Music", default: "on", choices: [["on", "On"], ["off", "Off"]],
     help: "Turns the game's music on or off. Sound effects stay." },
 ];
@@ -3095,6 +3120,105 @@ function linkSearch(search, { flags, zoraFlags, mode, seed = null }, defaultFlag
 }
 
 const sharedLink = linkSettings(location.search);
+
+// The racetime room a link's ?race= names ("zora/" in front is allowed), in lower case; null when
+// there is none, it is not a room name, the link names a flag string or a seed itself, or it opens
+// multiworld mode.
+function raceRoom(search) {
+  const params = new URLSearchParams(search);
+  if (params.has(LINK_FLAGS) || params.has(LINK_ZORA_FLAGS) || params.has(LINK_SEED)) return null;
+  if (params.get(LINK_MODE) === MULTIWORLD) return null;
+  const room = (params.get(LINK_RACE) || "").trim().toLowerCase().replace(/^zora\//, "");
+  return room.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(room) ? room : null;
+}
+
+// The seed and both flag strings in a room's race info, as the race bot writes them: TTPBot's
+// "Seed: N - Flags: Z1R - ZORA: Z (or none) - <link>", ZoraBot's "Seed: N - Z1R Flags: Z1R - ZORA
+// Flags: Z - <link>", after any title. The last of each counts. Null without a seed and a Z1R string.
+function raceSettings(info) {
+  const last = (pattern) => [...(info || "").matchAll(pattern)].pop()?.[1] ?? null;
+  const seed = validSeed(last(/\bSeed: *(\d+)\b/g));
+  const flags = last(/(?<!ZORA )\bFlags: *([0-9A-Za-z!]+)(?![0-9A-Za-z!.])/g);
+  const zoraFlags = last(/\bZORA(?: Flags)?: *([1-9][0-9]*\.[0-9A-Za-z!]+|none)(?![0-9A-Za-z!.])/g);
+  if (!seed || !flags) return null;
+  return { flags, zoraFlags: zoraFlags && zoraFlags !== "none" ? zoraFlags : "", seed };
+}
+
+// A racetime room's seed and flag strings ({settings}), or why there are none ({problem}). Only the
+// bot's part of the race info (info_bot) is read, never the room host's (info_user). After timeoutMs
+// it gives up, cancels its requests and says racetime.gg could not be reached.
+async function lookupRace(room, fetchImpl = fetch, timeoutMs = RACE_LOOKUP_TIMEOUT_MS) {
+  const unreachable = { problem: `Could not reach racetime.gg to look up zora/${room}.` };
+  const controller = new AbortController();
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => { controller.abort(); resolve(unreachable); }, timeoutMs);
+  });
+  const get = (url) => fetchImpl(url, { headers: { Accept: "application/json" }, signal: controller.signal });
+  try {
+    return await Promise.race([askRacetime(room, get, unreachable), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// lookupRace's requests, without its time limit.
+async function askRacetime(room, get, unreachable) {
+  const name = `zora/${room}`;
+  let response;
+  try {
+    response = await get(`${RACETIME_CATEGORY}${room}/data`);
+  } catch {
+    // racetime's 404 page has no CORS header, so a browser sees a missing room as a failed fetch;
+    // the category's own data has one, so when it answers, the room is what is missing.
+    try {
+      if ((await get(`${RACETIME_CATEGORY}data`)).ok) return { problem: `There is no race ${name} on racetime.gg.` };
+    } catch { /* racetime is unreachable */ }
+    return unreachable;
+  }
+  if (response.status === 404) return { problem: `There is no race ${name} on racetime.gg.` };
+  if (!response.ok) return { problem: `racetime.gg answered ${response.status} for ${name}.` };
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    return { problem: `racetime.gg's answer for ${name} could not be read.` };
+  }
+  if (data?.name !== name) return { problem: `${name} is not a ZORA race.` };
+  const settings = raceSettings(typeof data.info_bot === "string" ? data.info_bot : "");
+  return settings ? { settings } : { problem: `No seed has been rolled in ${name} yet.` };
+}
+
+const sharedRace = raceRoom(location.search);
+const raceRequest = sharedRace ? lookupRace(sharedRace) : null;     // started at once, beside Python's start
+// The status line's words while the lookup runs (null once it has answered): the ready line says it, and
+// so does the line again once the remembered ROM is checked, so the page never looks done before the
+// race's flags are in.
+let raceWaiting = sharedRace ? `Looking up race zora/${sharedRace}…` : null;
+
+// The race's seed and flag strings, loaded as a shared link's are; the address then names them in
+// place of ?race=, so copying it shares the seed even after the room is gone.
+function applyRace(race) {
+  raceWaiting = null;
+  if (!race.settings) {
+    status(`${race.problem} Starting with the default flags.`, "error");
+    loadFlags(metadata.defaultFlags, { rewrite: true, start: true });
+    return;
+  }
+  const { flags, zoraFlags, seed } = race.settings;
+  const params = new URLSearchParams(location.search);
+  params.delete(LINK_RACE);
+  const query = params.toString();
+  try {
+    history.replaceState(history.state, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
+  } catch { /* a page opened from disk may refuse */ }
+  $("seed").value = seed;
+  linkSeed = seed;
+  $("zora-flags").value = zoraFlags;
+  status(`Loaded seed ${seed} and the flags of race zora/${sharedRace}.` + (baseRom ? "" : " Choose the base ROM."),
+         "ready");
+  loadFlags(flags, { rewrite: true, start: true, name: `racetime.gg race zora/${sharedRace}` });
+}
 
 // The address now names the page's settings, so copying it shares them: with the seed of the last
 // generation (or the seed the link brought, until the seed changes), none before.

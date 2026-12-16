@@ -3,7 +3,9 @@
 ; level of its line when it appears: here for cave and shop wares, in bank 5
 ; for the room and coast items and in bank 4 for the Armos item
 ; (fp-prog-02). TakeItem is unchanged, since the swapped ID is the real
-; item. A shop sells each ware marked in ZORA_B1_OneTimeWares only once.
+; item. A shop sells each ware marked in ZORA_B1_OneTimeWares only once. A
+; ware the player can't gain from is shown free, with a blank price, and can
+; be taken (Tetra's ruling, 2026-12-01; WareGivesNothing, patch.toml).
 
 ITEM_ID_LIMIT = $1F                 ; every upgrade-line ID is below $1F
 ITEM_WOODEN_BOOMERANG = $1D
@@ -63,14 +65,16 @@ FindShopNumber:
     RTS
 
 ; Called by the cave-flags hook in InitCaveContinue (patch.toml): store the
-; flags, then go over the three wares. In a shop, a ware bought before is hidden (no item,
-; price 0). A progressive ware shows its next level, and is hidden when the
-; player has its line's top level, in a shop and in a cave that gives its
-; item away alike, so a useless upgrade never uses up a take-one cave's one
-; take (tetraly/zora#13). Each ware's top two
-; bits are cave flags and stay. Returns A: the cave flags, as the code
-; after the hook expects. Keeps X; uses Y and [00] to [03], which the code
-; after the hook does not read.
+; flags, then go over the three wares. In a shop, a ware bought before is
+; hidden (no item, price 0). Every other ware shows its line's next level
+; with Progressive Items on, and costs nothing when the player can't gain
+; from it (WareGivesNothing): a price of 0 draws as a blank and is charged as
+; 0, in a shop and in a cave that gives its item away alike. Taking it there
+; ends the cave as any take does: the player's choice (Tetra's ruling,
+; 2026-12-01, which reopens tetraly/zora#13 on purpose). Each ware's top two
+; bits are cave flags and stay. Returns A: the cave flags, as the code after
+; the hook expects. Keeps X; uses Y and [00] to [03], which the code after
+; the hook does not read.
 StoreCaveFlagsAndFixUpWares:
     STA CaveFlags
     TXA
@@ -80,33 +84,30 @@ StoreCaveFlagsAndFixUpWares:
 
 @LoopWare:
     LDY $02
-    BMI @Resolve                ; Not a shop.
+    BMI @CheckWare              ; Not a shop.
     LDA LevelMasks, Y           ; This shop's bit
     AND ShopBoughtFlags, X      ; in this ware position's byte.
-    BNE @HideWare
+    BEQ @CheckWare
+    LDA #CAVE_NO_ITEM           ; Bought before: hidden.
+    STA $03
+    BNE @FreeWare               ; always
 
-@Resolve:
+@CheckWare:
     LDA CaveItemIds, X
-    AND #CAVE_ITEM_ID_MASK      ; No item ($3F) is in no line.
-    JSR ResolveProgressive
-    BCC @NextWare
-    STA $03                     ; [03]: the ware's new item ID
-    LDA $01
-    BEQ @SetWare                ; Below the top level: show it.
+    AND #CAVE_ITEM_ID_MASK
+    STA $03                     ; A, [03]: the ware as placed
+    JSR WareGivesNothing        ; [03]: the item to show
+    BCC @SetWare                ; The player gains from it: its price stays.
 
-@HideWare:
+@FreeWare:
     LDA #$00
     STA CavePrices, X
-    LDA #CAVE_NO_ITEM
-    STA $03
 
 @SetWare:
     LDA CaveItemIds, X
     AND #CAVE_FLAG_MASK
     ORA $03
     STA CaveItemIds, X
-
-@NextWare:
     DEX
     BPL @LoopWare
     PLA
@@ -139,6 +140,9 @@ TakeWareAndMarkBought:
 ; the ID unchanged, with C clear, for an item in no upgrade line or with
 ; progressive items off. With C set, [01] is nonzero when the player
 ; already has the line's top level. Keeps X; uses Y, [00] and [01].
+; No bank 1 code calls it since WareGivesNothing calls the body whatever the
+; on/off byte says; it stays so the body keeps its address, where ASNB's
+; sword-cap hooks it (asm/asnb/sword-cap, 0x07F30).
 ResolveProgressive:
     LDY ZORA_B1_ProgressiveItems
     BNE ResolveProgressiveBody

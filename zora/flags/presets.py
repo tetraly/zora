@@ -73,6 +73,14 @@ ZTE_WEEK_1_2_FLAGS = "143oNtDD4PAvB!U8nSk4yS8L09lgT10vRVe7sx"
 ZTE_WEEK_3_FLAGS = "143oNtDD4PAvB!U8nSk4m!DgIQ6oraWI4Me7sx"
 ZTE_WEEK_4_5_FLAGS = "143oNtDD4PAvB!U8nSk4mxFW0br2w5YUspe7sx"
 CONSTERNATION_PLUS_FLAGS = "oIbnPfPb01Hll3D29Bc2!etrojQOSjJQZUULH"
+# La Hora De ZORA (Tetra's ruling, 2026-12-15): Consternation with Community hints, no Extra Candles, Intra-Dungeon
+# Item Shuffle and the starting wood arrow (Max Start Items 1, so the one chosen start item is kept); its ZORA
+# string is Tetra's 22.ioO7cp2B2eFH (Randomize Magical Sword and Letter, magical-sword hearts at most 11,
+# Progressive Items, Shop Items in the Item Pool, Shuffle Blue Potion, Extra Raft Blocks, Speed Up Dungeon
+# Transitions and Heart Fill, Recorder Kills Dungeon Pols Voice, Compass Chime, Item Counter, Pegasus Boots)
+# with Show Item Pickups in HUD on.
+LA_HORA_DE_ZORA_FLAGS = "oIcvPD4avxVX6Dp2A3GR3TKC3ncf2PZFmNSTB"
+LA_HORA_DE_ZORA_ZORA_FLAGS = "24.cP!!Rg3Y5kUV!"
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +132,7 @@ ZORA_MENU: tuple[Preset, ...] = (
     Preset("zte4", "Zora The Explorer Week 4", ZTE_WEEK_4_5_FLAGS, "10.JpaUYAv"),
     Preset("zte5", "Zora The Explorer Week 5", ZTE_WEEK_4_5_FLAGS, "13.7Zg4ZxiL"),
     Preset("consternationplus", "Consternation Plus", CONSTERNATION_PLUS_FLAGS, "18.1DzN7gO9LZ4p"),
+    Preset("lahoradezora", "La Hora De ZORA", LA_HORA_DE_ZORA_FLAGS, LA_HORA_DE_ZORA_ZORA_FLAGS),
 )
 PRESET_LIST: tuple[Preset, ...] = Z1R_MENU + ZORA_MENU
 

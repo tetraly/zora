@@ -115,7 +115,8 @@ matches when any one does.
   Shuffle and Map & Compass Shuffle at Anywhere make each level's piece (or map and compass) an item of its
   own, which its `reach` says may leave its level (`anywhere`, by Item Shuffle's value) or not
   (`own_level`), so a pinned place's level item is no longer known to be there, and at Between levels
-  (`<field>_between_levels`) keep one of each kind per level but shuffle which level's it is, Bomb
+  (`<field>_between_levels`, under every Item Shuffle; Anywhere is refused with None and plain Random) keep one of
+  each kind per level but shuffle which level's it is, Bomb
   Upgrades in the Item Pool (Multiworld games only) makes the two selling bomb upgraders places (`locations`
   gives their name pattern and count; which rooms is the seed's draw) and their Bomb Upgrades items, and
   Progressive Items makes each item of an upgrade line found in the world give the next one of that line.

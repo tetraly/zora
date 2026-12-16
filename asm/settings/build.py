@@ -38,6 +38,8 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 SETTINGS_DIR = REPO / "asm" / "settings"
+# Its patches' entries in asm/address_references.json (scripts/asm_patches.py address_references).
+REFERENCES_PREFIX = "setting "
 OUTPUT = SETTINGS_DIR / "player_settings_data.py"
 # `edit` writes the sources with a choice applied here, to read; builds use scratch folders.
 EDIT_TREE = REPO / "temp" / "asm-settings" / "edit"
@@ -139,11 +141,15 @@ def load_choice(folder: str) -> Any:
     return tool.load_patch(SETTINGS_DIR / folder)
 
 
-def choice_image(folder: str) -> bytes:
-    """The ZORA build with the choice applied."""
+def choice_image(folder: str, zora: bytes | None = None, reference_name: str | None = None) -> bytes:
+    """The ZORA build with the choice applied. With `zora` (the ZORA build) and `reference_name`, the
+    address references of everything the choice changes against it go to tool.BUILT_REFERENCES."""
     choice = load_choice(folder)
     tree = zora_tree(tool.scratch("asm-settings-choice"), choice)
-    return bytes(tree.apply(choice))
+    image = bytes(tree.apply(choice))
+    if zora is not None and reference_name is not None:
+        tool.BUILT_REFERENCES[reference_name] = tree.references(zora)
+    return image
 
 
 def spans(offsets: set[int]) -> list[tuple[int, int]]:
@@ -164,7 +170,7 @@ def build_all() -> tuple[bytes, dict[str, dict[str, Writes]]]:
     original = tool.verify_base_rom().read_bytes()
     result: dict[str, dict[str, Writes]] = {}
     for setting in SETTINGS:
-        images = {choice: choice_image(folder) if folder else zora
+        images = {choice: choice_image(folder, zora, f"{REFERENCES_PREFIX}{setting.name}={choice}") if folder else zora
                   for choice, folder in setting.choices.items()}
         changed = {offset for image in images.values()
                    for offset in range(len(zora)) if image[offset] != zora[offset]}
@@ -340,12 +346,15 @@ def main() -> int:
     _, writes = build_all()
     report(writes)
     text = render(writes)
+    references = tool.built_references(REFERENCES_PREFIX)
     if args.command == "build":
         OUTPUT.write_text(text)
-        print(f"wrote {OUTPUT.relative_to(REPO)}")
+        tool.write_references(REFERENCES_PREFIX, references)
+        print(f"wrote {OUTPUT.relative_to(REPO)} and its entries of {tool.REFERENCES_FILE.relative_to(REPO)}")
         return 0
-    if not OUTPUT.exists() or OUTPUT.read_text() != text:
-        print(f"{OUTPUT.relative_to(REPO)} is out of date: run `asm/settings/build.py build`")
+    if not OUTPUT.exists() or OUTPUT.read_text() != text or not tool.references_current(REFERENCES_PREFIX, references):
+        print(f"{OUTPUT.relative_to(REPO)} or {tool.REFERENCES_FILE.relative_to(REPO)} is out of date: "
+              "run `asm/settings/build.py build`")
         return 1
     print("up to date")
     return 0

@@ -1,0 +1,26 @@
+{
+  "format": "zora-link-sprite-set",
+  "version": 1,
+  "name": "Link (Santa)",
+  "author": "ZeroMeaning",
+  "provenance": "Redrawn by ZeroMeaning from Nintendo's Link for Z1M1 (Link (Santa), Nintendo.Link_Santa_.LinkAsset.asset at Z1M1's assets commit 20b4c27), Link's own bytes left out (fromGame); ZeroMeaning's permission for use in other projects came through MetalMachine (2026-10-28); use approved 2026-11-28 (docs/permissions.md).",
+  "tiles": "AAcffvy+JgMAAAAJDw/f3w8/PX19vt9wAAEDAwJBIAAAgAAAAPD8xAAA8Pjw0NzwhMTEhMQU6HD4+Pj4MOAQAAcffvy+JgMPAAAJDw/f3wA/f3d3Nn8ADwAHDw4JAA8AgAAAAPL+woIA8Pjw0Nzw+IaGgsIC4ACAfHx4MOAAAAAHDyggNzc8OAAAJy89PR8HODgMEBwGCA4nJxMPAwkGAODwFATs7DwcAADk9Ly8+OAWGjwOPHBwAOjs3v7EgAAABw8vPy8zERgAACAgMDweBx4vJzgfDwYAATA4NwAAAADg8PT89MyIGAAABAQMPHjgfPzgGPjAODCAABjgADhAAAADDx8eP3NBAAAAAAAAAAAAAAAAAL/fcMDAAAAAQCAAAMCAAAB4fuAAAHj8+Oju+Nzc2ODACPQefDw8HDjwCAAbP3z49/d8OAAQEzc9nUcnGAAIDAQ6AAAXDwcDGwEAAODwOBrO7DgYAADA4ra0+OA8PHwcbPvvAMDAgODy5OAAD19ff29ncngQQGBgMDgNBzw/LzC/wQAAAwAQT0AgAACAwODo2BEzfwAAAAg48dKE///+HPjgHDwIECDwCBggAGN0CHd/PDg4YHNnHR0PBwcYHBwAHh4ADgcDAx8BAQ4AAIAAAAb2/sYAAPD48NDa8obGxobGFu52+vr6+jLiEACAAAAD8//DgwDw+PDQ3fH5h4eDwwPjA4B9fXkx4QAAAAcPKCA3NxwYAAAnLz09Hwd8/v7+/v58DgMhcyMjA34ABw8oIDc3HAgAACcvPT0fBz5/f39/fz4AARA5EREBPgAHDyggNzf//wAAJy89PQAY////////fjwYfn4YGBgAAA==",
+  "recommendedColors": {
+    "tunics": [
+      22,
+      17,
+      6
+    ],
+    "other": [
+      48,
+      39
+    ],
+    "colorOne": "art"
+  },
+  "fromGame": [
+    [
+      264,
+      277
+    ]
+  ]
+}

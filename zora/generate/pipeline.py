@@ -168,6 +168,7 @@ HINT_STYLE_MODES: dict[int, HintMode] = {
     HintStyle.COMMUNITY: HintMode.CONSTERNATION,
     HintStyle.DECEPTIVE: HintMode.CONSTERNATION,     # HT-HINT-06
     HintStyle.BLANK: HintMode.CONSTERNATION,         # HT-HINT-07
+    HintStyle.TUTORIAL: HintMode.CONSTERNATION,      # docs/design/tutorial-hints.md
 }
 # The start of the refusal that names the fields the support matrix does not produce.
 NOT_PRODUCED_PREFIX = "not produced: "
@@ -462,7 +463,8 @@ def plan(flag_string: str, seed: int, zora_flag_string: str = "") -> GenerationP
             progressive_items=zora.progressive_items,
             shop_items_in_pool=zora.shop_items_in_pool,
             potion_shop_in_pool=zora_resolved.is_on("shuffle_blue_potion"),
-            owner_flags=tuple(name for name in zora_flags.THREE_STATE_FIELDS if zora_resolved.is_on(name)),
+            owner_flags=(*(name for name in zora_flags.THREE_STATE_FIELDS if zora_resolved.is_on(name)),
+                         *((zora_flags.RETRY_ONLY_FIELD,) if zora_resolved.retry_only else ())),
             level_9_entrance_sword=zora_resolved.level_9_entrance_sword,
             harder_bosses=int(zora_resolved.harder_bosses),              # Z1M1's boss_level
             harder_ganon=int(zora_resolved.harder_ganon),                # Z1M1's harder_ganon
@@ -569,6 +571,7 @@ def alternative_values(settings: Settings) -> AlternativeValues:
         normal_hints=settings.option(HINT_STYLE) == HintStyle.NORMAL,
         deception_hints=settings.option(HINT_STYLE) == HintStyle.DECEPTIVE,
         blank_hints=settings.option(HINT_STYLE) == HintStyle.BLANK,
+        tutorial_hints=settings.option(HINT_STYLE) == HintStyle.TUTORIAL,
         item_shuffle=ItemShuffleScope(settings.option(ITEM_SHUFFLE_SCOPE)),
         mix_overworld_quest=quest == OverworldQuest.MIXED_FIRST_QUEST_VARIANT,
         mix_overworld_quest_second_variant=quest == OverworldQuest.MIXED_SECOND_QUEST_VARIANT,
@@ -677,14 +680,12 @@ def price_groups_in(world: GameWorld, result: GenerationResult, chosen: Generati
 
 
 def level_item_shuffles(chosen: GenerationPlan) -> tuple[LevelItemShuffle, LevelItemShuffle]:
-    """Triforce Shuffle and Map & Compass Shuffle as the seed acts on them. Between levels does nothing under Item
-    Shuffle: None, where the page says neither setting has any effect (solo_assignment.acts)."""
-    no_shuffle = chosen.settings.option(ITEM_SHUFFLE_SCOPE) == ItemShuffleScope.NONE
-
-    def acted(value: LevelItemShuffle) -> LevelItemShuffle:
-        return LevelItemShuffle.OFF if no_shuffle and value is LevelItemShuffle.BETWEEN_LEVELS else value
-
-    return acted(chosen.zora_resolved.triforce_shuffle), acted(chosen.zora_resolved.map_compass_shuffle)
+    """Triforce Shuffle and Map & Compass Shuffle as the seed acts on them: shuffles of their own, acting as asked
+    whatever Item Shuffle is (Tetra's rulings, 2026-11-29 and 2026-11-30, overturning decision 21 after race
+    funky-vire-5714). Between levels acts under every Item Shuffle, None included; Anywhere is refused before
+    generation with Item Shuffle: None or plain Random (zora_flags.level_items_anywhere_conflicts), so it never
+    meets a resolved None here."""
+    return chosen.zora_resolved.triforce_shuffle, chosen.zora_resolved.map_compass_shuffle
 
 
 def level_swaps(chosen: GenerationPlan) -> LevelSwaps:
@@ -836,11 +837,18 @@ def finish(built: Built, base_rom: bytes | PlayerRom, assignment: Assignment | N
     # Item Counter: the same table as ZORA mode's, from the built places (taking one counts whatever the assignment
     # put there, another player's item too: the bit the game sets is pickup_check's), so a recipe rebuilds it
     config = replace(finished.config, slot_identity=slot_identity, archipelago_rom=True, seed_number=None,
+                     owner_flags=archipelago_owner_flags(finished.config.owner_flags),
                      item_counter_table=with_item_counter(built).item_counter_table,
                      per_level_shown=per_level_shown(built, world),
                      per_level_compass_rooms=per_level_compass_rooms(built),
                      bomb_upgrade_sellers=extra_options(built.plan).bomb_upgrades_in_pool)
     return serialize_to_rom(written_world(world, config), base_rom, config=config, player_settings=player_settings)
+
+
+def archipelago_owner_flags(owner_flags: tuple[str, ...]) -> tuple[str, ...]:
+    """An Archipelago game's ROM never has Retry Only (Tetra's ruling, 2026-11-29): its YAML never offers it
+    (archipelago.ZORA_FORCED_OFF), and a ZORA string that names it is overruled here."""
+    return tuple(name for name in owner_flags if name != zora_flags.RETRY_ONLY_FIELD)
 
 
 def per_level_shown(built: Built, world: GameWorld) -> tuple[int, ...]:

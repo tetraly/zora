@@ -11,10 +11,12 @@ from zora.rom.base_rom import Original, Piece
 PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
     "fp-prog-01": (
         (0x04658, bytes.fromhex("205fbe")),
-        (0x04920, bytes.fromhex("a1be")),
+        (0x04920, bytes.fromhex("9fbe")),
+        (0x064C0, bytes.fromhex("20e7be9012ac40bef0028503c503f002b004a501c90160a008d9dba4f0058810f81860a401b95706c9"
+                                "0160050a0b0c0d1011141c")),
         (0x07E50, bytes.fromhex("0100000000ffff01020304ad500338e974a8a9ffc007b003b944be8502a8608d13048a48204bbea202"
-                                "a4023008b9bee63d7706d010bd2204293f20e0be90198503a501f009a9009d3004a93f8503bd220429"
-                                "c005039d2204ca10ce68aaad130460200c73204bbe300eb9bee63d41bef0061d77069d770660")),
+                                "a402300eb9bee63d7706f006a93f8503d00cbd2204293f850320b0a49005a9009d3004bd220429c005"
+                                "039d2204ca10d068aaad130460200c73204bbe300eb9bee63d41bef0061d77069d770660")),
         (0x07EF0, bytes.fromhex("ac40bed00218608500c91fb047e91cc9029034a400b9a4728501b9c87238e920c910b03049ff386500"
                                 "a40138795706a8a9008500b9a472c501f00588e600d0f4a5008501983860ad75068501ad740618691d"
                                 "3860a5001860")),

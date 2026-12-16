@@ -28,6 +28,7 @@ single-player only: Archipelago's player settings do not offer them.
 | Link (Bunny) | ZeroMeaning |
 | Link (Female) | ZeroMeaning |
 | Link (Invisible) | ZeroMeaning |
+| Link (Santa) | ZeroMeaning (a redraw of Nintendo's Link) |
 | Mother Brain | ZeroMeaning |
 | Samus | ZeroMeaning |
 | Zelda | ZeroMeaning |

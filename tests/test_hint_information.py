@@ -18,7 +18,7 @@ from zora.generate.steps.hint_text import (
     requirement_text,
 )
 from zora.generate.steps.person_appearances import (
-    CAVE_PERSON_TYPES,
+    CAVE_PERSON_ENTRIES,
     draw_person_appearances,
     person_appearance,
 )
@@ -169,12 +169,12 @@ class _World:
 
 
 def test_person_appearances_are_drawn_once_per_type() -> None:
-    """FP-PERSON-01 draws the 17 cave person types in type order, $58 + n;
+    """FP-PERSON-01 draws the 17 cave person entries in entry order, $58 + n;
     the hint pass reads its name pairs from them (no draws of its own)."""
     world = _World()
-    values = [i % 4 for i in range(len(CAVE_PERSON_TYPES))]
+    values = [i % 4 for i in range(len(CAVE_PERSON_ENTRIES))]
     draw_person_appearances(world, ScriptedRng(values))  # type: ignore[arg-type]
-    assert [person_appearance(world, t) for t in CAVE_PERSON_TYPES] == [0x58 + v for v in values]  # type: ignore[arg-type]
+    assert [person_appearance(world, entry) for entry in CAVE_PERSON_ENTRIES] == [0x58 + v for v in values]  # type: ignore[arg-type]
 
 
 def test_b10_refusal_text_leaves_every_hint_slot_in_place() -> None:

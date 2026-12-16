@@ -1,7 +1,7 @@
 {
  "$schema": "https://zora.gg/flags/zora-flags.schema.json",
  "spec_version": "1.0",
- "zora_version": "2.0.2",
+ "zora_version": "2.0.3",
  "generated_by": "scripts/flags_api.py from zora/flags/ (docs/flags-api.md); do not edit",
  "alphabet": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!",
  "alphabet_aliases": {
@@ -102,21 +102,9 @@
      "Deception",
      "Mixed",
      "Blank",
-     "Random"
+     "Tutorial"
     ],
-    "random_values": [
-     {
-      "value": 6,
-      "resolves_to": [
-       0,
-       1,
-       2,
-       3,
-       4,
-       5
-      ]
-     }
-    ],
+    "random_values": [],
     "default": 4,
     "beta_values": []
    },
@@ -4033,10 +4021,7 @@
      }
     ],
     "default": 0,
-    "beta_values": [
-     1,
-     2
-    ]
+    "beta_values": []
    },
    {
     "key": "triforce_shuffle",
@@ -4052,10 +4037,7 @@
     ],
     "random_values": [],
     "default": 0,
-    "beta_values": [
-     1,
-     2
-    ]
+    "beta_values": []
    },
    {
     "key": "map_compass_shuffle",
@@ -4071,10 +4053,7 @@
     ],
     "random_values": [],
     "default": 0,
-    "beta_values": [
-     1,
-     2
-    ]
+    "beta_values": []
    },
    {
     "key": "bomb_upgrades_in_pool",
@@ -4099,7 +4078,7 @@
     "kind": "three_state",
     "radix": 3,
     "added_in_version": 24,
-    "name": "Show Item Pickups",
+    "name": "Show Item Pickups in HUD",
     "values": [
      "Off",
      "On",
@@ -4115,10 +4094,22 @@
      }
     ],
     "default": 0,
-    "beta_values": [
-     1,
-     2
-    ]
+    "beta_values": []
+   },
+   {
+    "key": "retry_only",
+    "position": 50,
+    "kind": "switch",
+    "radix": 2,
+    "added_in_version": 24,
+    "name": "Retry Only",
+    "values": [
+     "Off",
+     "On"
+    ],
+    "random_values": [],
+    "default": 0,
+    "beta_values": []
    }
   ]
  },
@@ -4769,19 +4760,7 @@
       ]
      }
     ],
-    "unknown_when": [
-     {
-      "triforce_shuffle": [
-       1
-      ],
-      "C06": [
-       4
-      ],
-      "item_shuffle_no_vanilla": [
-       0
-      ]
-     }
-    ],
+    "unknown_when": [],
     "reach": {
      "field": "C06",
      "by_value": {
@@ -4800,7 +4779,7 @@
      "Level 7 Triforce",
      "Level 8 Triforce"
     ],
-    "about": "Anywhere: each named item is an item of its own, shuffled with the others: within its own level (own_level) or into any level, cave or shop ware the shuffle reaches (anywhere). Where Item Shuffle is Random the reach is unknown. A level's Triforce room, map room and compass room then hold whatever the shuffle put there."
+    "about": "Anywhere: each named item is an item of its own, shuffled with the others: within its own level (own_level) or into any level, cave or shop ware the shuffle reaches (anywhere). Where Item Shuffle is Random the reach is unknown. A level's Triforce room, map room and compass room then hold whatever the shuffle put there. Anywhere needs an Item Shuffle with a pool: a string with it and Item Shuffle None or plain Random is refused."
    },
    {
     "id": "triforce_shuffle_between_levels",
@@ -4811,38 +4790,10 @@
      {
       "triforce_shuffle": [
        2
-      ],
-      "C06": [
-       1,
-       2,
-       3
-      ]
-     },
-     {
-      "triforce_shuffle": [
-       2
-      ],
-      "C06": [
-       4
-      ],
-      "item_shuffle_no_vanilla": [
-       1
       ]
      }
     ],
-    "unknown_when": [
-     {
-      "triforce_shuffle": [
-       2
-      ],
-      "C06": [
-       4
-      ],
-      "item_shuffle_no_vanilla": [
-       0
-      ]
-     }
-    ],
+    "unknown_when": [],
     "items": [
      "Level 1 Triforce",
      "Level 2 Triforce",
@@ -4853,7 +4804,7 @@
      "Level 7 Triforce",
      "Level 8 Triforce"
     ],
-    "about": "Between levels: each level still holds exactly one item of each named kind, where Off would put it, but which level's it is was shuffled among that kind's levels: level 3's Triforce room may hold Level 6 Triforce. Each shows its own level's number and works for that level."
+    "about": "Between levels: each level still holds exactly one item of each named kind, where Off would put it, but which level's it is was shuffled among that kind's levels: level 3's Triforce room may hold Level 6 Triforce. Each shows its own level's number and works for that level. It acts under every Item Shuffle, None included."
    },
    {
     "id": "map_compass_shuffle",
@@ -4883,19 +4834,7 @@
       ]
      }
     ],
-    "unknown_when": [
-     {
-      "map_compass_shuffle": [
-       1
-      ],
-      "C06": [
-       4
-      ],
-      "item_shuffle_no_vanilla": [
-       0
-      ]
-     }
-    ],
+    "unknown_when": [],
     "reach": {
      "field": "C06",
      "by_value": {
@@ -4924,7 +4863,7 @@
      "Level 8 Compass",
      "Level 9 Compass"
     ],
-    "about": "Anywhere: each named item is an item of its own, shuffled with the others: within its own level (own_level) or into any level, cave or shop ware the shuffle reaches (anywhere). Where Item Shuffle is Random the reach is unknown. A level's Triforce room, map room and compass room then hold whatever the shuffle put there."
+    "about": "Anywhere: each named item is an item of its own, shuffled with the others: within its own level (own_level) or into any level, cave or shop ware the shuffle reaches (anywhere). Where Item Shuffle is Random the reach is unknown. A level's Triforce room, map room and compass room then hold whatever the shuffle put there. Anywhere needs an Item Shuffle with a pool: a string with it and Item Shuffle None or plain Random is refused."
    },
    {
     "id": "map_compass_shuffle_between_levels",
@@ -4935,38 +4874,10 @@
      {
       "map_compass_shuffle": [
        2
-      ],
-      "C06": [
-       1,
-       2,
-       3
-      ]
-     },
-     {
-      "map_compass_shuffle": [
-       2
-      ],
-      "C06": [
-       4
-      ],
-      "item_shuffle_no_vanilla": [
-       1
       ]
      }
     ],
-    "unknown_when": [
-     {
-      "map_compass_shuffle": [
-       2
-      ],
-      "C06": [
-       4
-      ],
-      "item_shuffle_no_vanilla": [
-       0
-      ]
-     }
-    ],
+    "unknown_when": [],
     "items": [
      "Level 1 Map",
      "Level 2 Map",
@@ -4987,7 +4898,7 @@
      "Level 8 Compass",
      "Level 9 Compass"
     ],
-    "about": "Between levels: each level still holds exactly one item of each named kind, where Off would put it, but which level's it is was shuffled among that kind's levels: level 3's Triforce room may hold Level 6 Triforce. Each shows its own level's number and works for that level."
+    "about": "Between levels: each level still holds exactly one item of each named kind, where Off would put it, but which level's it is was shuffled among that kind's levels: level 3's Triforce room may hold Level 6 Triforce. Each shows its own level's number and works for that level. It acts under every Item Shuffle, None included."
    },
    {
     "id": "bomb_upgrades_in_pool",

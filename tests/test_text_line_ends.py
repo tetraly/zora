@@ -166,7 +166,7 @@ def flag_cases() -> dict[str, tuple[str, str]]:
     base = decode(MVP_BASELINE_LEVEL_ENCODING_OFF)
     cases = {f"{style.name} specific {specific}": (encode(base.updated(options={
         "C03": style, **({"C08": Level9Requirement.SPECIFIC_PIECES} if specific else {})})), "")
-             for style in HintStyle if style != HintStyle.RANDOM for specific in (False, True)}
+             for style in HintStyle for specific in (False, True)}
     cases["book"] = (encode(base.updated(toggles={"B48": ThreeState.ON})), "")
     cases["swordlish"] = (MVP_BASELINE_LEVEL_ENCODING_OFF, zora_flags.encode(ZoraFlags(swordlish=Swordlish.ON)))
     return cases

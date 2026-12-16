@@ -92,6 +92,11 @@ FREE_SPACE = {
     "ZORA_FP_PROG_02_ROOM": FreeSpace(5, 0xBB00, 0xBB9F),      # fp-entr-01's slot ends at $BAFF; Lost Hills' at $BBA0
     "ZORA_FP_PROG_02_ARMOS": FreeSpace(4, 0xB900, 0xB9FF),     # z1rr-coop reserves $B46F-$B882; Pols Voice's slot is at $BA00
 }
+# In-place hooks over PRG0's unused $FF bytes inside bank code, outside any segment: fp-prog-01's
+# WareGivesNothing in the block before CommonCodeBlock_Bank1, after Swordlish's text ($A480-$A4AF).
+HOOK_SPACE = {
+    "fp-prog-01.ware-check": FreeSpace(1, 0xA4B0, 0xA4FF),
+}
 
 # Exported labels the build records (bank in the name, as in scripts/asm_patches.py):
 # the per-seed data, and the start and end of each copy of ResolveProgressive's
@@ -178,8 +183,8 @@ def check_segments(zora: bytes, patched: bytes, src: Path) -> None:
     blank = {offset for offset in range(len(zora)) if zora[offset] == 0xFF}
     for offset in range(len(zora)):
         if zora[offset] != patched[offset] and offset in blank:
-            if not any(offset in space.file_range() for space in FREE_SPACE.values()):
-                raise SystemExit(f"0x{offset:05X}: a free byte outside FREE_SPACE is written")
+            if not any(offset in space.file_range() for space in (*FREE_SPACE.values(), *HOOK_SPACE.values())):
+                raise SystemExit(f"0x{offset:05X}: a free byte outside FREE_SPACE and HOOK_SPACE is written")
 
 
 def segment_use(build: Build) -> dict[str, tuple[int, int]]:
@@ -188,7 +193,7 @@ def segment_use(build: Build) -> dict[str, tuple[int, int]]:
     changed = {offset for runs in build.runs.values() for start, piece in runs
                for offset in range(start, start + piece_length(piece))}
     use = {}
-    for segment, space in FREE_SPACE.items():
+    for segment, space in (FREE_SPACE | HOOK_SPACE).items():
         inside = sorted(offset for offset in changed if offset in space.file_range())
         used = inside[-1] - space.file_range().start + 1 if inside else 0
         use[segment] = (used, len(space.file_range()))
@@ -237,7 +242,7 @@ def report(build: Build) -> None:
                      else piece.hex())
             print(f"    0x{offset:05X}  {shown}")
     for segment, (used, size) in segment_use(build).items():
-        space = FREE_SPACE[segment]
+        space = (FREE_SPACE | HOOK_SPACE)[segment]
         print(f"{segment}: bank {space.bank} ${space.first:04X}, {used} of {size} bytes")
 
 
@@ -253,18 +258,24 @@ def load_data() -> ModuleType:
 
 def apply_patches(rom: bytes, names: Iterable[str] = PATCHES) -> bytes:
     """`rom` (a finished ZORA ROM: PRG0 with ZORA's code patches) with the
-    named patches written over it. Refuses a ROM that does not hold PRG0's
+    named patches written over it. Refuses a ROM that holds neither PRG0's
     bytes where a patch writes (every patch replaces PRG0 bytes only), read
-    from the player's ROM."""
+    from the player's ROM, nor the patch's own, its per-seed bytes aside
+    (fp-prog-01 is in every finished ROM since 2026-12-01)."""
     data = load_data()
+    seed_bytes = {offset for label, offset in data.SYMBOLS.items() if label.startswith("ZORA_B1_")}
+    seed_bytes |= {offset + index for offset in list(seed_bytes) for index in range(SHOP_WARES)
+                   if offset == data.SYMBOLS["ZORA_B1_OneTimeWares"]}
     out = bytearray(rom)
     for name in PATCHES:
         if name not in names:
             continue
         for offset, piece in data.PATCHES[name]:
             new = piece_bytes(piece)
-            if out[offset:offset + len(new)] != original_bytes(offset, len(new)):
-                raise ValueError(f"{name}: 0x{offset:05X} does not hold the bytes the patch replaces")
+            held = out[offset:offset + len(new)]
+            patched = all(held[index] == new[index] or offset + index in seed_bytes for index in range(len(new)))
+            if held != original_bytes(offset, len(new)) and not patched:
+                raise ValueError(f"{name}: 0x{offset:05X} holds neither the bytes the patch replaces nor its own")
             out[offset:offset + len(new)] = new
     return bytes(out)
 

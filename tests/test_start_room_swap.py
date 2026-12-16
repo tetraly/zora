@@ -139,8 +139,8 @@ def test_the_overworld_start_y_reads_back_beside_the_side_patch() -> None:
 
 
 def test_the_side_patch_is_written_only_when_a_start_room_moved() -> None:
-    assert ENTR_01_SIDES in left_out_patches(False, False, False)
-    assert ENTR_01_SIDES not in left_out_patches(False, False, False, start_rooms_moved=True)
+    assert ENTR_01_SIDES in left_out_patches(False, False)
+    assert ENTR_01_SIDES not in left_out_patches(False, False, start_rooms_moved=True)
 
 
 def test_e9_rejects_a_start_room_on_its_own_door() -> None:

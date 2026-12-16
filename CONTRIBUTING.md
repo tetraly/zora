@@ -69,11 +69,11 @@ future. These rules keep that a straightforward conversion of the ROM we build t
    bank 5 $8BA1; bank 7 $E621; the pattern loaders' entries (bank 1 $8D47, bank 2 $8012, bank 3
    $8044); bank 2 $ABA5 and $A803. A mapper or CHR-ROM conversion would need to hook them.
 7. Don't spend bank 5's last free bytes, or bank 4's, on code that could run in banks 0, 3 or 6
-   behind a far call through `SwitchBank`.
+   behind a far call (`FarCall` in bank 7).
 8. Ask for new PRG-RAM state ($6000-$7FFF) in the issue first: $7F00-$7F3F is the statistics
    screen's, and $7F40-$7FFF belongs to randomized music and co-op.
-9. Don't build MMC3-only layouts. Reach banks 0, 3 and 6 through `SwitchBank` and the shared
-   far-call stub (when there is one); that works on MMC1, MMC3 and MMC5.
+9. Don't build MMC3-only layouts. Reach banks 0, 3 and 6 through `SwitchBank` or `FarCall`; that
+   works on MMC1, MMC3 and MMC5.
 
 ## 4. Before you open a pull request
 
@@ -101,7 +101,12 @@ sh scripts/verify.sh
 It checks the base ROM first, then runs the static checks (import rules, mypy and ruff), the tests your change most likely affects (a capped selection: it lists any it leaves out), and a
 comparison of the game's output with your branch's last commit. Paste
 its last lines, the verdict, into your PR. "output identical" means your change didn't change any
-game; "output DIFFERS" is expected for a change that should, and the PR says why.
+game; "output DIFFERS" is expected for a change that should, and the PR says why. The verdict ends
+"PRG0 ROMs only": it never builds a Rev 1 (PRG1) ROM.
+
+**A change to 6502 code, or to an address it uses, is played in the emulator on PRG0 and on PRG1**
+(move, A, B, the item screen), and `python3 -m pytest tests/test_address_references.py` passes after its
+builder's `build`.
 
 ### The checks that most often fail later
 

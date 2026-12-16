@@ -1,5 +1,6 @@
-"""Hint Type Deception, Blank and Random (C03 = 3, 5, 6; hints-behavior.md HT-HINT-06, HT-HINT-07,
-HT-HINT-05's Random bullet), on finished ROMs from the spec's own Check strings:
+"""Hint Type Deception and Blank (C03 = 3, 5; hints-behavior.md HT-HINT-06, HT-HINT-07), on finished
+ROMs from the spec's own Check strings (C03 = 6 was Random until 2026-11-22; it is Tutorial now,
+tests/test_tutorial_hints.py):
 
   - Deception: helpful hints' selectors (white-sword cave $66, HT-SEL-02's hint-shop offers); every
     slot with a helpful text shows it (slots 0, 3, 6, 7 and 35 included); level-location entries
@@ -10,7 +11,7 @@ HT-HINT-05's Random bullet), on finished ROMs from the spec's own Check strings:
     slots 27 and 34 and B19's
     exchanged ones; PRG0's white-sword cave selector, hint-shop selectors and prices; no first-eight
     dungeon selector $4C.
-  - Random resolves to each of the six styles."""
+"""
 import re
 from functools import cache
 
@@ -41,8 +42,7 @@ from zora.rom.parse.rom_file import parse_rom
 from zora.rom.text_encoding import QUOTE_EMPTY
 
 pytestmark = needs_base_rom
-DECEPTION, BLANK, RANDOM = ("8hq4BeR1JXo89BJ2!TFpTP02u8UJ1u", "8hq4BeR1JXo89BJ2!TFpTP02u8UJ4R",
-                            "8hq4BeR1JXo89BJ2!TFpTP02u8UJ5i")
+DECEPTION, BLANK = "8hq4BeR1JXo89BJ2!TFpTP02u8UJ1u", "8hq4BeR1JXo89BJ2!TFpTP02u8UJ4R"
 BLANK_NO_EXCHANGE = encode(decode(BLANK).updated(toggles={"B19": ThreeState.OFF}))
 DECEPTION_NO_EXCHANGE = encode(decode(DECEPTION).updated(toggles={"B19": ThreeState.OFF}))
 BLANK_TEXTS, SLOTS, EMPTY = 0x7780, 45, QUOTE_EMPTY
@@ -130,13 +130,6 @@ def test_blank_hints(flag_string: str, seed: int) -> None:
         assert family is not None and REPLACED_SELECTOR not in family[:DUNGEON_SELECTORS]
 
 
-def test_random_hint_style_resolves_to_each_style() -> None:
-    assert {plan(RANDOM, seed).settings.option("C03") for seed in range(60)} == set(range(6))
-
-
-@pytest.mark.parametrize("seed", (1, 2))
-def test_random_hint_style_generates(seed: int) -> None:
-    assert world(RANDOM, seed).levels
 
 
 @pytest.mark.parametrize("seed", range(1, 7))

@@ -12,9 +12,9 @@
 #                                 about a minute and a half of recorded test time), then the output
 #                                 (20-seed hashes and seeds 1-2 of each ROM matrix case) against the
 #                                 parent commit, with the hash cache. It ends on the comparison's
-#                                 verdict: "output identical to <parent>", "output DIFFERS from
-#                                 <parent>: ROMs N of M (...), seed documents N of M, spoiler logs N
-#                                 of M", each field counted apart (a feature's change, reported, not a
+#                                 verdict: "output identical to <parent>; PRG0 ROMs only", "output
+#                                 DIFFERS from <parent>: ROMs N of M (...), seed documents N of M,
+#                                 spoiler logs N of M; PRG0 ROMs only" (PRG1 is never compared), each field counted apart (a feature's change, reported, not a
 #                                 failure), or, when no changed file is an output input
 #                                 (scripts/output_inputs.py), "output not compared (no output input
 #                                 changed)": nothing is hashed. The full suite and all four matrix

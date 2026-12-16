@@ -114,6 +114,91 @@ def test_the_overlap_check_catches_a_table_on_lozfts_code() -> None:
                for problem in found), found
 
 
+@dataclasses.dataclass(frozen=True)
+class CopiedRun:
+    """Game bytes in the source of one of lozft's Originals that ZORA's patches write, and what lozft's ROM must
+    copy: the finished ROM's bytes (`moved`, ZORA's change goes with the game's code) or the player's ROM's."""
+    first: int                              # PRG0 file offset, inclusive
+    last: int
+    moved: bool
+    why: str
+
+
+# The sources ZORA writes today, each named (tests/test_lozft_keeps_zora_bytes.py checks the bytes on ROMs).
+LOZFT_SOURCES_ZORA_WRITES = (
+    # ap-items' level-digit hook (JSR TransferTileBufAndDigit at 0x1E4D1, ZORA writes its operand) is in the 29
+    # bytes of IsrNmi lozft moves into bank 6 ($9397-$93B3): copied from the player's ROM the level digits never
+    # showed (2.0.2).
+    CopiedRun(0x1E4D2, 0x1E4D3, moved=True, why="IsrNmi code lozft moves into bank 6, with the level-digit hook"),
+    # The A button item's DrawStatusBarSword hook (asm/fp-aitem-01) covers $E7E6-$E7EB, which lozft's own bank
+    # switch tail at $FFA4-$FFA9 only happens to equal: copied with the hook, no music ROM booted (2.0.3).
+    CopiedRun(0x1E7F6, 0x1E7FB, moved=False, why="lozft's own code that matches the game's, under the A item's hook"),
+)
+
+
+def _lozft_sources(revision: str) -> dict[int, list[int]]:
+    """Each byte lozft copies from the game (an Original's source, PRG0 place), with every place it is written."""
+    from zora.rom.base_rom import Original
+    from zora.rom.music.lozft_patch_data import PATCHES
+    sources: dict[int, list[int]] = {}
+    for offset, piece in PATCHES[revision]:
+        if isinstance(piece, Original):
+            for index in range(piece.length):
+                sources.setdefault(piece.source + index, []).append(offset + index)
+    return sources
+
+
+@pytest.mark.parametrize("revision", ["PRG0", "PRG1"])
+def test_no_patch_writes_a_source_lozft_copies(revision: str) -> None:
+    """No byte a patch table writes, nor a slot's or a site's, lies in the game's code lozft copies from (an
+    Original's source) unless LOZFT_SOURCES_ZORA_WRITES names it: lozft's copy of it decides whether ZORA's change
+    survives on a Music: Random ROM, so each such run says which bytes it takes."""
+    space = rom_space()
+    sources = _lozft_sources(revision)
+    listed = {offset for run in LOZFT_SOURCES_ZORA_WRITES for offset in range(run.first, run.last + 1)}
+    written = dict(space.builder_bytes())
+    for area in (*space.table().slots, *space.table().sites):
+        written.setdefault(area.owner, set()).update(area.file_range())
+    unlisted = {owner: sorted(offsets & sources.keys() - listed) for owner, offsets in written.items()}
+    assert not any(unlisted.values()), {owner: [f"{a:#07x}-{b:#07x}" for a, b in space._runs(offsets)]
+                                        for owner, offsets in unlisted.items() if offsets}
+    for run in LOZFT_SOURCES_ZORA_WRITES:
+        assert set(range(run.first, run.last + 1)) <= sources.keys(), f"{run.why}: no longer a source lozft copies"
+
+
+@needs_base_rom
+@pytest.mark.parametrize("revision", ["PRG0", "PRG1"])
+def test_lozft_copies_each_listed_source_as_listed(revision: str) -> None:
+    """lozft's step copies each LOZFT_SOURCES_ZORA_WRITES run as the list says: on a ROM whose bytes there differ
+    from the player's ROM, a `moved` run's copy holds the ROM's bytes, any other run's the player's."""
+    from zora.rom.base_rom import as_player_rom, remember_repo_base_rom, using_player_rom
+    from zora.rom.music.lozft import with_lozft_from_source
+    from zora.rom.player_settings import statistics_screen
+    from zora.rom.revision import prg1_offset
+    remember_repo_base_rom()
+    if revision == "PRG1":
+        if not PRG1_ROM_PATH.exists():
+            pytest.skip(f"needs {PRG1_ROM_PATH.name}")
+        base = PRG1_ROM_PATH.read_bytes()
+    else:
+        base = vanilla()
+    rom = bytearray(base)
+    with using_player_rom(as_player_rom(base)):
+        statistics_screen(rom, on=True, for_music=True)       # lozft's step needs the screen's music choice
+    for run in LOZFT_SOURCES_ZORA_WRITES:
+        for offset in range(run.first, run.last + 1):
+            at = offset if revision == "PRG0" else prg1_offset(offset)
+            rom[at] ^= 0xFF                                    # a change ZORA could make there
+    out = with_lozft_from_source(bytes(rom), base)
+    sources = _lozft_sources(revision)
+    for run in LOZFT_SOURCES_ZORA_WRITES:
+        for offset in range(run.first, run.last + 1):
+            at = offset if revision == "PRG0" else prg1_offset(offset)
+            expected = rom[at] if run.moved else base[at]
+            for copy in sources[offset]:
+                assert out[copy] == expected, f"{run.why}: {offset:#07x} copied to {copy:#07x}"
+
+
 @needs_base_rom
 def test_free_space_is_free_in_prg0() -> None:
     original = vanilla()
@@ -342,6 +427,9 @@ def test_a_mirrored_segment_takes_one_address_free_in_every_bank(lock_file: Path
     """A common window, as the wider item codes need: about 40 bytes at the same address in each bank."""
     space = rom_space()
     banks = MIRRORED_BANKS
+    # the committed placements first, as the builders see them: a placed segment's unused $FF tail is
+    # unclaimed by any builder's bytes, so without them the window could land in one
+    space.write_placements(space.placements(), lock_file)
     placement = space.place(space.Request("ZORA_TEST_WINDOW", "series:test-window", banks, 0x28, mirrored=True),
                             lock_file)
     assert placement.banks == banks

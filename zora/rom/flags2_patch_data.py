@@ -116,6 +116,7 @@ PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
         (0x14E7D, Original(0x14E7D, 1)),
         (0x14E7E, bytes.fromhex("840060")),
         (0x17376, bytes.fromhex("203e8eea")),
+        (0x1F4B6, bytes.fromhex("3b")),
         (0x1F4F5, bytes.fromhex("fdfefffefdfefffee4")),
         (0x1F716, bytes.fromhex("a000ea")),
     ),
@@ -184,14 +185,19 @@ PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
                                 "008505c60430092025bef0f7e605d0f3a50660e8bd62be300f1865008502a50169008503a910d01b48"
                                 "4a4a4a29031869778502a9068503682907a8a9018830030ad0faa000310260")),
     ),
+    "init-object-far": (
+        (0x13C90, bytes.fromhex("20e2e5")),
+        (0x13C93, Original(0x1FD92, 190)),
+        (0x1AF00, bytes.fromhex("8e77030aaabd02af48bd01af48ae770360")),
+        (0x1FD8F, bytes.fromhex("4c80bc")),
+        (0x1FE46, bytes.fromhex("48a90620acff684cf0ae")),
+    ),
     "ap-items": (
         (0x04B3F, bytes.fromhex("200bfeea")),
         (0x04B96, bytes.fromhex("201cfe")),
         (0x06C16, bytes.fromhex("20bcfd")),
         (0x13120, bytes.fromhex("fbfd")),
         (0x13159, bytes.fromhex("03fe")),
-        (0x13C90, bytes.fromhex("20e2e5")),
-        (0x13C93, Original(0x1FD92, 190)),
         (0x17859, bytes.fromhex("20d4fd")),
         (0x1785D, bytes.fromhex("3f")),
         (0x17888, bytes.fromhex("20e2fdd00beaeaeaea")),
@@ -204,12 +210,13 @@ PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
                                 "77a500186502990302a504990102a9018503a9081865014caf79a8a20298dd7003f020ca10f7ad7603"
                                 "d00ca202bd7303c515d005ca10f63860989d7003e88e76033860e8ec7603f0eecaa5159d73038a0a18"
                                 "695560290385048505ae4103bdac778d4403bdab778d4303a95f8503a95d8502a908850aa9018507a9"
-                                "008552a20f86084c6878e037d0034c2ffebc439fc0fff036bd6c9f4838e9012907aaa900382aca10fc"
+                                "008552a20f86084c6878e037d0034c60adbc439fc0fff036bd6c9f4838e9012907aaa900382aca10fc"
                                 "19570699570668c01ad009a90285e0a901856360c011f004c013d009c510d005a9018de504601011ff"
                                 "ffff1a")),
         (0x19F4E, bytes.fromhex("10101010101010101111111111111111828180011a1a1a1a1a1a1a1213ffffff1a")),
         (0x19F77, bytes.fromhex("10101010101010101111111111111111ffffffff1a1a1a1a1a1a1a0909ffffff08")),
         (0x19FA0, bytes.fromhex("01020304050607080102030405060708ffffffff01020304050607")),
+        (0x1AD70, bytes.fromhex("ad7c06186d84fd8d7c068d580660")),
         (0x1ADD0, bytes.fromhex("20c6ad4c80a0a514d014a511f010a5fe2918f00aae7603f0052022ae900160ae7603caa9008d7603a5"
                                 "ff29fb85ff8d0020ad0220a9158d06208a0a0a0a0a0a69408d0620bd70030a0a0aaaa010bd719d8d07"
                                 "20e888c008d0058a38e908aa98d0ec60a0008400b902033031b90403293fd002a9401869056500c919"
@@ -218,11 +225,11 @@ PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
         (0x1E739, bytes.fromhex("20")),
         (0x1E73B, bytes.fromhex("fd")),
         (0x1E741, bytes.fromhex("4cabfdea")),
-        (0x1FD8F, bytes.fromhex("4c80bc000004e024b01aad82fdf014a512f010c913f00ce016f009e017f005e01bf00118602085fd90"
-                                "0f6868a90620acff20c19da9014cacffbda472602085fdb004bdc872606868a90620acff20eb9ea901"
-                                "4cacffb9fe6a0a0a597e6a2920597e6a60a510f00d20d4fd293fc9389009a91bd005b97e6a291fc91b"
-                                "60200ee7a9044cacff203f73a9044cacffa213ad83fdf007a9ff95aca5ab60a91860ad83fdf00a68")),
-        (0x1FE33, bytes.fromhex("a5ab2070734c8d8cad7c0660ad7c06186d84fd8d7c068d580660ffffff")),
+        (0x1FD92, bytes.fromhex("000004e024b01aad82fdf014a512f010c913f00ce016f009e017f005e01bf00118602085fd900f6868"
+                                "a90620acff20c19da9014cacffbda472602085fdb004bdc872606868a90620acff20eb9ea9014cacff"
+                                "b9fe6a0a0a597e6a2920597e6a60a510f00d20d4fd293fc9389009a91bd005b97e6a291fc91b60200e"
+                                "e7a9044cacff203f73a9044cacffa213ad83fdf007a9ff95aca5ab60a91860ad83fdf00a68")),
+        (0x1FE33, bytes.fromhex("a5ab2070734c8d8cad7c0660ffffffffffffff")),
     ),
     "level-compass": (
         (0x06A9F, bytes.fromhex("0620acff4c88adeaa90520acff98")),
@@ -248,5 +255,8 @@ PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
                                 "1de90c9006a21bc90790134c50b1a908e016f00ae017f006a907e01bd0eda8b9709d8d2903a9248d2a"
                                 "03a9ff85f0bd40b28500bd64b28501a205bd6fbe9d2303ca10f7a000b100297faac8b100992a03cad0"
                                 "f7981869088502a000b100298005028d2203a9228500a90385014c76b1150e1f0e1524")),
+    ),
+    "retry-only": (
+        (0x14B04, bytes.fromhex("a90285134c5d8b")),
     ),
 }

@@ -42,8 +42,8 @@ authors ask. ZORA's patches for them are its own code, written from the disassem
   similar features to ZORA. Features taken from Z1M1 are credited to MetalMachine
   (`docs/permissions.md`).
 - **ZeroMeaning**, who drew the sprites that ship with Z1M1: permission, through MetalMachine, to
-  use them in other projects; nine of their Link sprites ship as playable characters, and their
-  Halloween pack as the Graphics theme Halloween (Sprite art, below; `docs/permissions.md`).
+  use them in other projects; ten of their Link sprites ship as playable characters, and their
+  Halloween and Christmas packs as the Graphics themes Halloween and Festive (Sprite art, below; `docs/permissions.md`).
 
 ## BogieSmalls
 
@@ -67,12 +67,15 @@ Crump, ultralavos, TheGobOne, Tetra, PDXRex and heccinhayley.
   Humanoid Pony Edition by Irenepunmaster (`zora/rom/link_sprites/`).
 - **The playable character sprites** Ganon, Justin Bailey, Kraid, Link (Bunny), Link (Female), Link
   (Invisible), Mother Brain, Samus and Zelda by ZeroMeaning, drawn for Z1M1
-  (`zora/rom/link_sprites/zeromeaning-*.json`, `docs/z1m1/sprites.md`).
+  (`zora/rom/link_sprites/zeromeaning-*.json`, `docs/z1m1/sprites.md`), and Link (Santa), ZeroMeaning's
+  redraw of Nintendo's Link for Z1M1 (`zora/rom/link_sprites/zeromeaning-link-santa.json`).
 - **The playable characters** Darknut, Gibdo, Goriya, Lynel, Moblin, Stalfos and Wizzrobe: Nintendo's
   own art from The Legend of Zelda, read from the player's ROM and arranged into Link's poses
   (`zora/rom/link_art/`).
 - **The Halloween graphics theme** ("Hallowe'en" for the overworld, the dungeons and the bosses, and
   "Lord of the Flies" for Ganon) by ZeroMeaning, drawn for Z1M1 (`zora/rom/themes/halloween.json`).
+- **The Festive graphics theme** ("Xmas" for the overworld and the dungeons, "Xmas Zelda" for the
+  bosses and "Xmas Turkey" for Ganon) by ZeroMeaning, drawn for Z1M1 (`zora/rom/themes/festive.json`).
 
 ## Music
 

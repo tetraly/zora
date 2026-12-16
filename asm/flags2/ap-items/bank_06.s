@@ -420,7 +420,7 @@ DrawLogo:
 FarTake:
     CPX #AP_ITEMS_BOMB_UPGRADE
     BNE :+
-    JMP TakeBombUpgrade         ; in the fixed block, with the seed's count
+    JMP TakeBombUpgrade         ; ZORA_F2_AP_ITEMS_BOMB_UPGRADE, with the seed's count
 :
     LDY ExtendedTakeOffsets-AP_ITEMS_FIRST_FAR, X
     CPY #AP_ITEMS_NO_ROW
@@ -503,3 +503,15 @@ ExtendedLevels:                                             ; data levels; NO_RO
     .REPEAT 7, LEVEL                                        ; $38-$3E
     .BYTE LEVEL + 1
     .ENDREP
+
+.SEGMENT "ZORA_F2_AP_ITEMS_BOMB_UPGRADE"
+
+; A Bomb Upgrade ($37), from FarTake: MaxBombs rises by the seed's count (the fixed block's third byte) and the
+; bombs fill, as the upgraders do. In the fixed block up to 2.0.3.
+TakeBombUpgrade:
+    LDA MaxBombs
+    CLC
+    ADC ApItemsBombUpgradeCount
+    STA MaxBombs
+    STA InvBombs
+    RTS

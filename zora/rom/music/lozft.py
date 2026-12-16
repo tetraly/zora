@@ -66,22 +66,33 @@ def with_lozft_from_source(rom: bytes, base: bytes) -> bytearray:
     finished = in_prg0_layout(rom, player.revision)         # where an Original's source offset is
     with using_player_rom(player):
         for offset, piece in PATCHES[player.revision.value]:
-            data = moved_piece_bytes(finished, piece)
+            data = moved_piece_bytes(finished, offset, piece)
             out[offset:offset + len(data)] = data
     moved_set_item_routines(rom, out)
     return out
 
 
-def moved_piece_bytes(finished: bytes, piece: Piece) -> bytes:
-    """A lozft piece's bytes on the finished ROM `finished`, in PRG0's layout as the player's ROM is read for an
-    Original (revision.in_prg0_layout): its own, or the game's code it moves (an Original) as the
-    finished ROM holds it, so a change ZORA made there moves with the code. Where ZORA changed nothing these
-    are the player's ROM's own bytes. (2.0.2: IsrNmi's JSR TransferTileBufAndDigit, asm/flags2/ap-items, is in
-    the 29 bytes lozft moves from 0x1E4D1; copied from the player's ROM, a Music: Random ROM went back to the
-    game's JSR TransferCurTileBuf, and the level digits beside Triforce pieces, maps and compasses never showed.)
-    The moved code runs where it lands: its JSRs reach the fixed bank (bank 15, the same addresses) or bank 6,
-    which is mapped while it runs."""
-    if isinstance(piece, Original):
+# lozft moves IsrNmi's code into bank 6 ($935F-$93B4): the one place it runs the game's code from elsewhere
+MOVED_CODE = range(HEADER + 6 * BANK_SIZE, HEADER + 7 * BANK_SIZE)
+
+
+def moved_piece_bytes(finished: bytes, offset: int, piece: Piece) -> bytes:
+    """The bytes of a lozft piece written at `offset`, on the finished ROM `finished` (in PRG0's layout, as the
+    player's ROM is read for an Original: revision.in_prg0_layout).
+
+    An Original is a run of lozft's bytes equal to the game's own (scripts/lozft_build.py). In MOVED_CODE it is
+    the game's code lozft moves, taken as the finished ROM holds it, so a change ZORA made there moves with
+    the code (2.0.2: IsrNmi's JSR TransferTileBufAndDigit, asm/flags2/ap-items, is in the 29 bytes lozft moves
+    from 0x1E4D1; copied from the player's ROM, a Music: Random ROM went back to the game's JSR
+    TransferCurTileBuf, and the level digits beside Triforce pieces, maps and compasses never showed). The
+    moved code runs where it lands: its JSRs reach the fixed bank (bank 15, the same addresses) or bank 6,
+    which is mapped while it runs.
+
+    Anywhere else the run is lozft's own code that only matches the game's bytes, and is the player's ROM's
+    whatever ZORA wrote at its source (2.0.3: lozft's $FFA4-$FFA9 matches PRG0's 0x1E7F6, inside the A button
+    item's DrawStatusBarSword hook, asm/fp-aitem-01; taken from the finished ROM, the bank switch broke
+    and no Music: Random ROM reached the file select screen)."""
+    if isinstance(piece, Original) and offset in MOVED_CODE:
         return finished[piece.source:piece.source + piece.length]
     return piece_bytes(piece)
 

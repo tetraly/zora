@@ -62,6 +62,7 @@ flags2 = _module("asnb_flags2_build", REPO / "asm" / "flags2" / "build.py").load
 settings = _module("zora.rom._asm_player_settings_data", REPO / "asm" / "settings" / "player_settings_data.py")
 
 TAKE_BANKS = range(7)
+FP_PROG_01_BANK = 1                    # fp-prog-01's ResolveProgressive copy, in every ROM
 TAKE_ADDRESS = 0xBFE0
 GRADED_TAKE_HOOK = 0x06D04             # HandleClass2: LDA $0A / CMP Items, Y
 LEVEL_9_GATE_HOOK = 0x04AB1            # InitUnderworldPersonC: LDA InvTriforce / CMP #$FF / BNE @Exit
@@ -115,6 +116,9 @@ def test_module_matches_a_fresh_build() -> None:
         pytest.skip("ca65/ld65 or the pinned disassembly missing")
     vanilla()
     assert build.render(build.build_all()) == build.OUTPUT.read_text()
+    # and its entries of asm/address_references.json (scripts/asm_patches.py address_references)
+    assert build.tool.references_current(build.REFERENCES_PREFIX,
+                                         build.tool.built_references(build.REFERENCES_PREFIX))
 
 
 def test_every_patch_is_built() -> None:
@@ -404,7 +408,8 @@ def test_zora_output_writes_the_patches_its_flags_ask_for(case: str) -> None:
     every turn-off value with every owner flag on), each patch its flags ask for is written, sword-cap
     with its operands $01, and each other lands on the bytes ZORA writes without it: take-l4 and
     level-9-gate on PRG0's (the take slots blank), sword-cap on the ZORA build's (with Progressive
-    Items on) or PRG0's (with it off, where fp-prog-02 is left out)."""
+    Items on) or PRG0's (with it off, where fp-prog-02 is left out; fp-prog-01's bank 1 copy is in every
+    ROM)."""
     flag_string, zora_flag_string = FINISHED_CASES[case]
     rom, original, series = finished(flag_string, 1, zora_flag_string), vanilla(), series_image()
     wanted = expected_patches(zora_flag_string)
@@ -413,8 +418,12 @@ def test_zora_output_writes_the_patches_its_flags_ask_for(case: str) -> None:
         if name in wanted:
             assert {offset: rom[offset] for offset in expected} == expected, name
             continue
-        unwritten = series if name == "sword-cap" and zora_flag_string else original
-        assert all(rom[offset] == unwritten[offset] for offset in expected), name
+        # sword-cap lands on fp-prog-01's resolve body in bank 1, in every ROM since 2026-12-01, and on
+        # fp-prog-02's copies in banks 4 and 5, written with Progressive Items on only.
+        def unwritten(offset: int, name: str = name) -> int:
+            in_bank_1 = (offset - NES_HEADER_SIZE) // BANK_SIZE == FP_PROG_01_BANK
+            return series[offset] if name == "sword-cap" and (in_bank_1 or zora_flag_string) else original[offset]
+        assert all(rom[offset] == unwritten(offset) for offset in expected), name
     if "take-l4" not in wanted:
         for space in build.FREE_SPACE.values():
             assert set(rom[space.file_range().start:space.file_range().stop]) == {0xFF}

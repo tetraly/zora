@@ -49,7 +49,8 @@ BUILT_IN = {"abobo": "Abobo", "agumon": "Agumon", "jason-voorhees": "Jason Voorh
             # ZeroMeaning's, from Z1M1 (scripts/z1m1_link_sprites.py; tests/test_z1m1_link_sprites.py)
             "zeromeaning-ganon": "Ganon", "zeromeaning-justin-bailey": "Justin Bailey", "zeromeaning-kraid": "Kraid",
             "zeromeaning-link-bunny": "Link (Bunny)", "zeromeaning-link-female": "Link (Female)",
-            "zeromeaning-link-invisible": "Link (Invisible)", "zeromeaning-mother-brain": "Mother Brain",
+            "zeromeaning-link-invisible": "Link (Invisible)", "zeromeaning-link-santa": "Link (Santa)",
+            "zeromeaning-mother-brain": "Mother Brain",
             "zeromeaning-samus": "Samus", "zeromeaning-zelda": "Zelda"}
 # Runs of a set's tiles equal to the game's that were reviewed and accepted (ruling, 2026-10-26: original
 # art by Irenepunmaster whose shield and sword rows match the game's pixel for pixel), by set: any

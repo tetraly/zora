@@ -1,4 +1,4 @@
-"""Show Item Pickups (ZORA flag show_item_pickups; asm/flags2/item-line/): the flag and the texts' table."""
+"""Show Item Pickups in HUD (ZORA flag show_item_pickups; asm/flags2/item-line/): the flag and the texts' table."""
 import pytest
 
 from tests.needs import needs_base_rom

@@ -210,8 +210,11 @@ ZORA_FORCED_OFF = {
     "detailed_spoiler_log": "Not offered in Archipelago: it writes its own spoiler.",
     # (Item Counter, held until 2026-11-21 for want of its table in an Archipelago game's ROM, is a beta value:
     # HELD_BACK.)
-    # Show Item Pickups (ZORA version 24): the client writes the same status bar row (its HUD item messages)
+    # Show Item Pickups in HUD (ZORA version 24): the client writes the same status bar row (its HUD item messages)
     "show_item_pickups": "Not offered in Archipelago: its client writes the same status bar row.",
+    # Retry Only (ZORA version 24; Tetra's ruling, 2026-11-29): left out of Archipelago on purpose, and its ROMs have
+    # it off whatever the ZORA string says (pipeline.archipelago_owner_flags)
+    "retry_only": "Not offered in Archipelago.",
 }
 # The ZORA_FORCED_OFF flags held for now, for a technical reason, rather than off for good: the page shows them,
 # locked at off, with the reason. Every other NOT_OFFERED field is PERMANENTLY_OFF. None since 2026-11-21 (Item
@@ -809,7 +812,8 @@ COLOR, WORD = "color", "word"
 # Keys, values, defaults and rules come from zora/rom/player_settings.py, which finish() reads.
 PLAYER_SETTING_LABELS = {
     "selectButton": "Select button", "lowHealthBeep": "Low-health beep", "deathWarp": "Death-warp",
-    "reduceFlashing": "Reduce flashing", "cropGuide": "Crop guide", "music": "Music", "graphicsTheme": "Graphics theme",
+    "reduceFlashing": "Reduce flashing", "cropGuide": "Crop guide",
+    "music": "Music", "graphicsTheme": "Graphics theme",
     "greenTunic": "Green tunic", "blueRingTunic": "Blue ring", "redRingTunic": "Red ring", PAGE_HEART_SLOT: "Hearts",
     PAGE_LEVEL_WORD: "Level name", PAGE_BOSS_SOUND_WORD: "Boss-sound label",
     PAGE_LINK_SPRITE: "Playable character", PAGE_LINK_COLORS[0]: "Playable character's color 2",
@@ -831,7 +835,7 @@ PLAYER_CHOICE_LABELS = {
     "reduceFlashing": {"off": "Off", "on": "On"},
     "cropGuide": {"on": "On", "off": "Off"},
     "music": {"on": "On", "off": "Off"},
-    "graphicsTheme": {"off": "Off", "halloween": "Halloween"},
+    "graphicsTheme": {"off": "Off", "halloween": "Halloween", "festive": "Festive"},
 }
 RANDOM_WORD_LABEL = "Random"
 # The Archipelago games' own settings (owner decisions 2026-10-18; the beta 5 fixes spec items 4
@@ -903,7 +907,8 @@ BOSS_SOUND_WORD_RULE = TextRule(BOSS_SOUND_WORD_LENGTH, BOSS_SOUND_WORD_LENGTH, 
 # Each player setting's YAML key, by its page key (stable from beta 3 on).
 PLAYER_SETTING_KEYS = {
     "selectButton": "select_button", "lowHealthBeep": "low_health_beep", "deathWarp": "death_warp",
-    "reduceFlashing": "reduce_flashing", "cropGuide": "crop_guide", "music": "music", "graphicsTheme": "graphics_theme",
+    "reduceFlashing": "reduce_flashing", "cropGuide": "crop_guide", "music": "music",
+    "graphicsTheme": "graphics_theme",
     "greenTunic": "green_tunic", "blueRingTunic": "blue_ring_tunic", "redRingTunic": "red_ring_tunic",
     PAGE_HEART_SLOT: "hearts", PAGE_LEVEL_WORD: "level_word", PAGE_BOSS_SOUND_WORD: "boss_sound_word",
     PAGE_LINK_SPRITE: "playable_character", PAGE_LINK_COLORS[0]: "playable_character_color_2",

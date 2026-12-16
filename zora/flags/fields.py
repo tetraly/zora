@@ -114,7 +114,9 @@ class HintStyle(IntEnum):
     DECEPTIVE = 3
     MIXED = 4
     BLANK = 5
-    RANDOM = 6
+    # Index 6 was Random (resolved per seed to 0-5) until beta 9; owner decision, 2026-11-22: it is now
+    # Tutorial. A string with C03 at 6 keeps its digit and now reads Tutorial.
+    TUTORIAL = 6
 
 
 class StartScreen(IntEnum):
@@ -211,7 +213,7 @@ DUNGEON_LAYOUT_SOURCE = OptionField("C02", "Dungeon layout source", 10, 7, {
     DungeonLayoutSource.RANDOM: _indices(DungeonLayoutSource.MIXED_WITH_SHAPES),
     DungeonLayoutSource.RANDOM_WITHOUT_SHAPES: _indices(DungeonLayoutSource.MIXED),
 })
-HINT_STYLE = OptionField("C03", "Hint style", 10, 7, {HintStyle.RANDOM: _indices(HintStyle.BLANK)})
+HINT_STYLE = OptionField("C03", "Hint style", 10, 7)
 START_SCREEN = OptionField("C04", "Start screen", 7, 4)
 CAVE_SHUFFLE = OptionField("C05", "Cave shuffle", 8, 5, {CaveShuffle.RANDOM: _indices(3)})
 ITEM_SHUFFLE_SCOPE = OptionField("C06", "Item shuffle scope", 8, 5, {ItemShuffleScope.RANDOM: _indices(3)})

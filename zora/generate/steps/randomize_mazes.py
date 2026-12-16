@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from ...model.enums import OverworldDirection
 from ...model.overworld import Overworld
 from ..rng import IntRng
+from .tutorial_hint_text import path_hint_lines
 
 UP, DOWN, LEFT, RIGHT = (OverworldDirection.UP_NORTH, OverworldDirection.DOWN_SOUTH,
                          OverworldDirection.LEFT_WEST, OverworldDirection.RIGHT_EAST)
@@ -50,6 +51,8 @@ class MazeOffer:
     Overworld) a path left as it is, named mirrored, at the offer's own price (price None)."""
     lines: list[str]
     price: int | None = None
+    # Tutorial's wording of the same path (tutorial_hint_text.path_hint_lines)
+    tutorial_lines: tuple[str, ...] = ()
 
 
 # PRG0's path offers: Hint Shop 1's third (text 11, 20 rupees) and Hint Shop 2's second (text 12,
@@ -67,6 +70,16 @@ MIRRORED_STEP = {LEFT: RIGHT, RIGHT: LEFT}
 
 def draw_sequence(maze: Maze, rng: IntRng) -> list[OverworldDirection]:
     return [maze.choices[rng.below(len(maze.choices))] for _ in range(DRAWN_STEPS)] + [maze.last]
+
+
+def maze_steps(maze: Maze, sequence: list[OverworldDirection], mirrored: bool = False) -> list[str]:
+    """Each step's word; mirrored, as the flipped ROM takes it."""
+    return [maze.words[MIRRORED_STEP.get(step, step) if mirrored else step] for step in sequence]
+
+
+def maze_tutorial_hint(maze: Maze, sequence: list[OverworldDirection], mirrored: bool = False) -> tuple[str, ...]:
+    """Tutorial's lines for a sequence (tutorial_hint_text.path_hint_lines)."""
+    return tuple(path_hint_lines(maze.name, maze_steps(maze, sequence, mirrored)))
 
 
 def maze_hint(maze: Maze, sequence: list[OverworldDirection], mirrored: bool = False) -> list[str]:
@@ -87,9 +100,12 @@ def randomize_mazes(overworld: Overworld, rng: IntRng, lost_hills: bool, dead_wo
         if randomized:
             setattr(overworld, field, draw_sequence(maze, rng))
             offers[maze.hint_shop_offer] = MazeOffer(maze_hint(maze, getattr(overworld, field), mirrored),
-                                                     MAZE_HINT_PRICE)
+                                                     MAZE_HINT_PRICE,
+                                                     maze_tutorial_hint(maze, getattr(overworld, field), mirrored))
         elif mirrored and any(step in MIRRORED_STEP for step in getattr(overworld, field)):
-            offers[maze.hint_shop_offer] = MazeOffer(maze_hint(maze, getattr(overworld, field), mirrored))
+            offers[maze.hint_shop_offer] = MazeOffer(maze_hint(maze, getattr(overworld, field), mirrored),
+                                                     tutorial_lines=maze_tutorial_hint(
+                                                         maze, getattr(overworld, field), mirrored))
     return offers
 
 

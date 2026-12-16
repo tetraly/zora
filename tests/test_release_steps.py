@@ -224,3 +224,18 @@ def test_stopping_the_run_stops_its_step(tmp_path: Path) -> None:
     while not gone(int(worker.read_text())):
         assert time.monotonic() < deadline, "the step's worker outlived the stopped run"
         time.sleep(0.05)
+
+
+def test_only_the_contributor_agents_md_ships_as_agents_md(make_release: ModuleType) -> None:
+    """2026-11-26: the release ships the contributor docs, and its AGENTS.md is the contributor version
+    (release/contributor-AGENTS.md); this repository's own AGENTS.md, and the site workflow, never ship."""
+    tracked = ["AGENTS.md", "release/contributor-AGENTS.md", "CONTRIBUTING.md", ".gitattributes",
+               ".github/pull_request_template.md", ".github/workflows/pages.yml",
+               "docs/contributing/starter-recorder-tunes.md"]
+    files = make_release.selected(tracked, make_release.read_allowlist())
+    assert files == {"AGENTS.md": "release/contributor-AGENTS.md", "CONTRIBUTING.md": "CONTRIBUTING.md",
+                     ".gitattributes": ".gitattributes",
+                     ".github/pull_request_template.md": ".github/pull_request_template.md",
+                     "docs/contributing/starter-recorder-tunes.md": "docs/contributing/starter-recorder-tunes.md"}
+    assert make_release.check_paths(files).passed
+    assert make_release.check_paths({"AGENTS.md": "AGENTS.md"}).hits == ["AGENTS.md"]

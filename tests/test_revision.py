@@ -3,15 +3,18 @@ rulings, beta 5): identification, PRG1's layout, and generation that never knows
 
 Most cases need the PRG1 ROM beside the PRG0 base (`Legend of Zelda, The (USA) (Rev 1).nes` at the
 repo root, git-ignored) and skip without it, as the PRG0 tests skip without theirs."""
+from collections.abc import Iterator
 from dataclasses import dataclass, field, fields, replace
 from functools import cache
 from typing import Any
 
 import pytest
 
+from tests import test_address_references as record
 from tests.archipelago_cases import FLAG_CASES
 from tests.needs import NEEDS_ENCODER
 from zora import archipelago
+from zora.flags import zora_flags as zora_flags_module
 from zora.flags.codec import decode
 from zora.flags.fields import ENCODE_LEVEL_DATA, ThreeState
 from zora.flags.presets import ZORA_PRESETS
@@ -40,9 +43,12 @@ from zora.rom.player_settings import (
     apply_player_settings,
 )
 from zora.rom.revision import (
+    A_ITEM_WIELD_SWORD,
     BOSS_SET_EXPANSION_SPRITES_ADDRESS,
     BOSS_SET_EXPANSION_SPRITES_SIZE,
+    CROSS_BANK_POINTERS,
     DMC_LEVEL_OPERAND,
+    FIXED_BANK_CPU,
     GRAPHICS_BLOCKS,
     LOOK_TABLES,
     MOVED_POINTERS,
@@ -51,6 +57,8 @@ from zora.rom.revision import (
     NOT_RECOGNIZED,
     PRG1_CHANGED,
     PRG1_MOVES,
+    RETRY_ONLY_JUMP,
+    SPLIT_POINTERS,
     TITLE_BLANK_TILE,
     TITLE_ROWS,
     TITLE_TRADEMARK_CELL,
@@ -67,6 +75,8 @@ from zora.rom.revision import (
     in_prg0_layout,
     layout_of,
     move_of,
+    moved_to_prg0_layout,
+    pointer_move,
     prg1_offset,
 )
 from zora.rom.serialize.rom_file import serialize_to_rom
@@ -224,8 +234,14 @@ def test_every_patch_piece_in_moved_code_lands_on_the_same_code() -> None:
 # a7ec93db a `JMP $9DF9` at 0x19E03 was the reviewed one; that segment's layout no longer makes it look like one.
 # In the item line's per-level code (bank 6), `LDA #$BD` / `PHA` and `LDA #$AD` / `PHA` push the hop's return
 # address, so the immediates read as LDA abs,X and LDA abs; `JMP $FFAC`'s low byte $AC reads as LDY abs.
-NOT_OPERANDS: dict[int, tuple[int, ...]] = {0x19EBF: (0xF0, 0xEE), 0x1B1DE: (0xA9, 0xBD), 0x1B1E1: (0xA9, 0xAD),
-                                            0x1B1E6: (0x4C, 0xAC)}
+NOT_OPERANDS: dict[int, tuple[int, ...]] = {
+    0x19EBF: (0xF0, 0xEE),
+    # fp-aitem-01 (bank 6): `STA AItemSlot` ($8D $2D $65) then `LDA #` reads $2D (AND abs) as $A965.
+    0x1AF86: (0x8D, 0x2D),
+    0x1B1DE: (0xA9, 0xBD), 0x1B1E1: (0xA9, 0xAD), 0x1B1E6: (0x4C, 0xAC),
+    # fp-aitem-01's item-screen modes (bank 6 $B400): AModeNext's `BNE @Loop` ($D0 $EE) then `RTS / LDA #`
+    # reads $EE (INC abs) as $A960, and its `STA AItemSlot` then `LDA #` reads $2D as $A965.
+    0x1B482: (0xD0, 0xEE), 0x1B491: (0x8D, 0x2D)}
 
 
 def is_reviewed_false_positive(piece: Piece, offset: int, index: int) -> bool:
@@ -260,7 +276,88 @@ def test_no_patch_operand_points_into_moved_code_unlisted() -> None:
     transfer_buf_addrs = range(0x1A010, 0x1A010 + 2 * 48)
     pointers = {offset for _where, offset, _piece in patch_writes() if offset in transfer_buf_addrs}
     assert pointers == {TRANSFER_BUF_ADDRS_SELECT_SWAP}
-    assert found | pointers == set(MOVED_POINTERS)
+    assert found | pointers | set(CROSS_BANK_POINTERS) | {RETRY_ONLY_JUMP} == set(MOVED_POINTERS)
+
+
+IMMEDIATE_LOADS = frozenset({0xA9, 0xA2, 0xA0})        # LDA #, LDX #, LDY #
+PHA = 0x48
+MOVED_BANKS = sorted({bank_of(move.start) for move in PRG1_MOVES})
+# The split scan's reviewed false positives: (the first load's opcode offset, its two instructions' bytes).
+# fp-aitem-01's DrawAItemAtY: `LDX #$0F / LDA #$8F`, the letter's slot and its AItemSlot value.
+NOT_SPLIT_POINTERS: dict[int, tuple[int, ...]] = {0x1AFE2: (0xA2, 0x0F, 0xA9, 0x8F)}
+
+
+def split_loads(piece: bytes) -> Iterator[tuple[int, int]]:
+    """(index of the first operand, index of the second) of each two immediate loads in a row, or with one PHA
+    between them (an address pushed for RTS)."""
+    for index in range(len(piece) - 3):
+        if piece[index] not in IMMEDIATE_LOADS:
+            continue
+        for gap in (2, 3):
+            second = index + gap
+            if second + 1 < len(piece) and piece[second] in IMMEDIATE_LOADS and (gap == 2 or piece[index + 2] == PHA):
+                yield index + 1, second + 1
+
+
+def into_moved_code(address: int) -> bool:
+    """Whether `address`, or `address` + 1 (an RTS address), is in code PRG1 moves, seen from any bank with
+    moves (code in one bank loads the address of another's routine for a trampoline)."""
+    return any(address + bias < FIXED_BANK_CPU and move_of(cpu_to_file(bank, address + bias)) is not None
+               for bank in MOVED_BANKS for bias in (0, 1) if address >= 0x8000)
+
+
+@needs_both
+def test_no_patch_loads_an_address_into_moved_code_as_immediates_unlisted() -> None:
+    """Two immediate loads in a row (or around a PHA) whose operands, in either order, make an address into
+    code PRG1 moves must be in SPLIT_POINTERS, so the move adjusts both. The A button item's
+    `LDA #>(WieldSword-1)` / `LDY #<(WieldSword-1)` was not (2.0.3: no PRG1 ROM swung its sword), and
+    test_no_patch_operand_points_into_moved_code_unlisted reads only words. A heuristic: NOT_SPLIT_POINTERS'
+    reviewed sites aside, each checked to be the bytes it was."""
+    listed = {(pointer.high, pointer.low) for pointer in SPLIT_POINTERS} | {
+        (pointer.low, pointer.high) for pointer in SPLIT_POINTERS}
+    found = set()
+    for where, offset, piece in patch_writes():
+        if isinstance(piece, Original):
+            continue
+        for first, second in split_loads(piece):
+            sites = (offset + first, offset + second)
+            reviewed = NOT_SPLIT_POINTERS.get(offset + first - 1)
+            if reviewed is not None and tuple(piece[first - 1:second + 1]) == reviewed:
+                continue
+            addresses = (piece[first] << 8 | piece[second], piece[second] << 8 | piece[first])
+            if any(into_moved_code(address) for address in addresses):
+                found.add(sites)
+                assert sites in listed, (where, [hex(site) for site in sites], [hex(address) for address in addresses])
+    assert {tuple(sorted(sites)) for sites in found} == {tuple(sorted(sites)) for sites in listed}
+
+
+@needs_both
+def test_the_a_items_sword_return_follows_wield_sword() -> None:
+    """A_ITEM_WIELD_SWORD's operands are AItemInput's `LDA #>(WieldSword-1)` / `LDY #<(WieldSword-1)`: the address
+    of the game's own `JSR WieldSword` in Link_HandleInput (0x172BE), minus 1, in bank 5's moved code. A finished
+    PRG1 ROM returns into PRG1's WieldSword, and moved back into PRG0's layout reads as its PRG0 twin there."""
+    pointer = A_ITEM_WIELD_SWORD
+    remember_base_rom(prg0())
+    piece = next(piece for offset, piece in code_patch_data.PATCHES["fp-aitem-01"]
+                 if isinstance(piece, bytes) and offset <= pointer.high < offset + len(piece))
+    start = next(offset for offset, candidate in code_patch_data.PATCHES["fp-aitem-01"] if candidate is piece)
+    assert piece[pointer.high - start - 1] == 0xA9 and piece[pointer.low - start - 1] == 0xA0
+    assert pointer.low == pointer.high + 2
+    jsr_wield_sword = 0x172BE
+    wield_sword = prg0()[jsr_wield_sword + 1] | prg0()[jsr_wield_sword + 2] << 8
+    assert prg0()[jsr_wield_sword] == 0x20
+    assert piece[pointer.high - start] << 8 | piece[pointer.low - start] == wield_sword - 1
+    move = move_of(cpu_to_file(pointer.bank, wield_sword))
+    assert move is not None and move_of(pointer.high) is None and move_of(pointer.low) is None
+    moved = prg1()[jsr_wield_sword + 1] | prg1()[jsr_wield_sword + 2] << 8    # PRG1's own JSR WieldSword
+    assert moved == wield_sword + move.shift
+    flags, zora = CASES["baseline"]
+    out0 = pipeline.generate_rom(flags, 1, prg0(), zora_flag_string=zora).rom
+    out1 = pipeline.generate_rom(flags, 1, prg1(), zora_flag_string=zora).rom
+    assert pointer.read(out1) == moved - 1 and pointer.read(out0) == wield_sword - 1
+    back = moved_to_prg0_layout(out1)
+    for site in (pointer.high, pointer.low, *CROSS_BANK_POINTERS, *(site + 1 for site in CROSS_BANK_POINTERS)):
+        assert back[site] == out0[site], hex(site)
 
 
 # --- identification -----------------------------------------------------------------------------
@@ -387,21 +484,39 @@ def same_result(left: Any, right: Any, tiles_inverted: bool = False) -> bool:
 
 def moved_to_prg1(out0: bytes, base0: bytes, base1: bytes) -> bytes:
     """What the PRG1 ROM must be, from PRG0's output: every byte ZORA changed on PRG0 at its
-    PRG1 offset over the PRG1 ROM, the moved-code operands moved, and the title's TM glyph
-    blanked when ZORA changed the title or its tile. Independent of revision.back_to_revision
-    but for the move table."""
+    PRG1 offset over the PRG1 ROM, the moved-code operands (words and pairs of immediates) moved, and the
+    title's TM glyph blanked when ZORA changed the title or its tile. Independent of revision.back_to_revision
+    but for the move table: the operands it moves are the assembler's own record (asm/address_references.json,
+    tests/test_address_references.py), not revision.MOVED_POINTERS or SPLIT_POINTERS, each moved where the
+    PRG0 output holds its address; and the two calls Python writes (NOT_ASSEMBLED), read from the output."""
     written = {offset for offset in range(len(base0)) if out0[offset] != base0[offset]}
     if written & set(TRADEMARK):
         written |= set(TRADEMARK)
     expected = bytearray(base1)
     for offset in written:
         expected[prg1_offset(offset)] = out0[offset]
-    for site in MOVED_POINTERS:
+    for reference in record.prg1_references():
+        move = record.prg1_move(reference)
+        assert move is not None, reference
+        if reference.kind == "word":
+            site = reference.sites[0]
+            if written & {site, site + 1} and out0[site] | out0[site + 1] << 8 == reference.address:
+                where = prg1_offset(site)       # the site may itself be in moved code (the Continue screen's jump)
+                address = reference.address + move.shift
+                expected[where:where + 2] = bytes([address & 0xFF, address >> 8])
+        elif written & set(reference.sites) and all(
+                out0[high] << 8 | out0[low] == reference.address for high in reference.highs for low in reference.lows):
+            address = reference.address + move.shift
+            for high in reference.highs:
+                expected[prg1_offset(high)] = address >> 8
+            for low in reference.lows:
+                expected[prg1_offset(low)] = address & 0xFF
+    for site in record.NOT_ASSEMBLED:
         if written & {site, site + 1}:
-            target = out0[site] | out0[site + 1] << 8
-            move = move_of(cpu_to_file(bank_of(site), target))
-            target += move.shift if move else 0
-            expected[site:site + 2] = bytes([target & 0xFF, target >> 8])
+            address = out0[site] | out0[site + 1] << 8
+            move = move_of(cpu_to_file(bank_of(site), address))
+            address += move.shift if move else 0
+            expected[site:site + 2] = bytes([address & 0xFF, address >> 8])
     title = {offset for start, length in TITLE_ROWS for offset in range(start, start + length)}
     if written & (title | set(TRADEMARK)):
         expected[prg1_offset(TITLE_TRADEMARK_CELL)] = TITLE_BLANK_TILE
@@ -469,6 +584,20 @@ COSMETIC_SETTINGS = {
         select_swap=SelectSwap.SWAP_ONLY, death_warp=DeathWarp.CONTROLLER2_UP_A, reduce_flashing=True,
         tunic_colors=(0x1A, 0x21, 0x06), heart_color=0x2A, level_word="ZONE", boss_sound_word="RANDOM"),
 }
+
+
+@needs_both
+def test_retry_only_lands_on_prg1s_code() -> None:
+    """Retry Only (the ZORA flag retry_only): its jump into bank 5's moved code follows the move."""
+    chosen = pipeline.plan(CASES["baseline"][0], 1, zora_flags_module.encode(
+        zora_flags_module.ZoraFlags(retry_only=True)))
+    out0 = pipeline.finish(pipeline.build(chosen, prg0()), prg0())
+    out1 = pipeline.finish(pipeline.build(chosen, prg1()), prg1())
+    assert_same(out1, moved_to_prg1(out0, prg0(), prg1()))
+    # LDA #$02 / STA GameSubmode / JMP @HandleActivated, at PRG1's own offset (+3) and with its target moved
+    # (+10: $8B5D is $8B67)
+    assert out1[0x14B07:0x14B0E] == bytes([0xA9, 0x02, 0x85, 0x13, 0x4C, 0x67, 0x8B])
+    assert out0[0x14B04:0x14B0B] == bytes([0xA9, 0x02, 0x85, 0x13, 0x4C, 0x5D, 0x8B])
 
 
 @needs_both
@@ -610,3 +739,23 @@ def test_generation_refuses_a_rom_it_does_not_recognize() -> None:
     chosen = pipeline.plan(CASES["baseline"][0], 1, CASES["baseline"][1])
     with pytest.raises(RomNotRecognized):
         pipeline.build(chosen, bytes(0x20010))
+
+
+A_ITEM_SEGMENT_SIZE = 301          # ZORA_FP_AITEM_01 (its item-screen modes are segments of their own)
+
+
+def test_the_a_item_table_sites_are_its_bank_5_pointers() -> None:
+    """MOVED_POINTERS' fp-aitem-01 sites are the ends of its segment: the table of bank 5's Wield routines
+    minus 1 is the segment's last 18 bytes, and each listed entry points into bank 5's moved code."""
+    from zora.rom.revision import A_ITEM_WIELD_TABLE_SITES
+    first = min(A_ITEM_WIELD_TABLE_SITES)
+    offset, piece = next((offset, piece) for offset, piece in code_patch_data.PATCHES["fp-aitem-01"]
+                         if offset <= first < offset + piece_length(piece))
+    assert isinstance(piece, bytes) and len(piece) == A_ITEM_SEGMENT_SIZE    # ZORA_FP_AITEM_01's piece
+    table = offset + len(piece) - 18
+    assert set(A_ITEM_WIELD_TABLE_SITES) <= {table + 2 * entry for entry in range(9)}
+    assert {site - table: entry for site, entry in A_ITEM_WIELD_TABLE_SITES.items()} == {
+        2 * entry: entry for entry in A_ITEM_WIELD_TABLE_SITES.values()}
+    for site in CROSS_BANK_POINTERS:
+        word = piece[site - offset] | piece[site - offset + 1] << 8
+        assert pointer_move(site, word) is not None, hex(site)

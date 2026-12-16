@@ -186,14 +186,20 @@ LEVEL_ITEM_SHUFFLE_FIELDS = (TRIFORCE_SHUFFLE_FIELD, MAP_COMPASS_SHUFFLE_FIELD)
 # and a single-player ROM refuses it). The two bomb upgraders' rooms are places whose item each sells.
 BOMB_UPGRADES_FIELD = "bomb_upgrades_in_pool"
 MULTIWORLD_ONLY_FIELDS = frozenset({BOMB_UPGRADES_FIELD})
-# Version 24: Show Item Pickups, On / Off / ? like version 3's, a "?" decided by the same coins after version 22's.
-# Written by its asm/flags2 patch (zora/rom/owner_patches.py) with the texts of zora/rom/item_line.py: the status
-# bar's blank top row shows "GOT <item>" for each item Link takes. Archipelago holds it back (its client writes
-# the same row).
+# Version 24: Show Item Pickups in HUD, On / Off / ? like version 3's, a "?" decided by the same coins after version
+# 22's. Written by its asm/flags2 patch (zora/rom/owner_patches.py) with the texts of zora/rom/item_line.py: the
+# status bar's blank top row shows "GOT <item>" for each item Link takes. Archipelago holds it back (its client
+# writes the same row).
 ITEM_LINE_FIELD = "show_item_pickups"
 ITEM_LINE_FIELDS = (
     ITEM_LINE_FIELD,                       # the status bar's top row names each item Link takes
 )
+# Also version 24 (never released; Tetra's ruling, 2026-11-29): Retry Only, a switch, Off by default. Written by its
+# asm/flags2 patch (zora/rom/owner_patches.py): after a death, or a death warp, the Continue, Save or Retry question
+# is skipped and the game retries without saving. Until then a player setting (Skip Continue screen), never
+# released, so no older setting maps onto it. Never offered in Archipelago, whose ROMs have it off
+# (zora/archipelago.py ZORA_FORCED_OFF; pipeline.archipelago_owner_flags). Shown on the Advanced tab.
+RETRY_ONLY_FIELD = "retry_only"
 # Every On / Off / ? field, in payload order: the "?" coins are drawn in this order.
 THREE_STATE_FIELDS = (*OWNER_2_0_FIELDS, *ZORA_1_0_FIELDS, *PEGASUS_BOOTS_FIELDS,
                       *EXPANDED_DUNGEON_LOCATIONS_FIELDS, *HIGHLIGHT_NO_DROP_ROOMS_FIELDS,
@@ -360,9 +366,11 @@ FIELDS: tuple[ZoraField, ...] = (
     # default, so every older string keeps its meaning and its spelling.
     *(ZoraField(name, len(LevelItemShuffle), version=23) for name in LEVEL_ITEM_SHUFFLE_FIELDS),
     ZoraField(BOMB_UPGRADES_FIELD, 2, version=23),
-    # Version 24: Show Item Pickups (ITEM_LINE_FIELDS), Off by default, so every older string keeps its meaning and
-    # its spelling.
+    # Version 24: Show Item Pickups in HUD (ITEM_LINE_FIELDS), Off by default, so every older string keeps its meaning
+    # and its spelling.
     *(ZoraField(name, THREE_STATE_SLOTS, version=24) for name in ITEM_LINE_FIELDS),
+    # Also version 24: Retry Only (RETRY_ONLY_FIELD), a switch, Off by default.
+    ZoraField(RETRY_ONLY_FIELD, 2, version=24),
 )
 CURRENT_VERSION = max(field.version for field in FIELDS)
 VERSION_SEPARATOR = "."
@@ -459,8 +467,10 @@ class ZoraFlags:
         """The ROM's per-level mode: each level's piece, map and compass has its own code (either shuffle away
         from Off)."""
         return any(getattr(self, name) is not LevelItemShuffle.OFF for name in LEVEL_ITEM_SHUFFLE_FIELDS)
-    # Version 24: Show Item Pickups, On / Off / ? (ITEM_LINE_FIELDS).
+    # Version 24: Show Item Pickups in HUD, On / Off / ? (ITEM_LINE_FIELDS).
     show_item_pickups: ThreeState = ThreeState.OFF
+    # Also version 24: Retry Only, a switch (RETRY_ONLY_FIELD).
+    retry_only: bool = False
 
     def __post_init__(self) -> None:
         cap = self.magical_sword_hearts_highest
@@ -1138,6 +1148,29 @@ def defense_pacing_conflicts(flags: ZoraFlags, z1r: Settings) -> list[tuple[str,
     return []
 
 
+# Triforce Shuffle or Map & Compass Shuffle at Anywhere (Tetra's ruling, 2026-11-30, replacing d58b361e's fallback to
+# Between levels): Anywhere puts the level's items into Item Shuffle's pool, and Item Shuffle: None has none, so it is
+# refused with None and with plain Random, which may draw None. Random (No Vanilla) never draws None, and Item Only,
+# Intra-Dungeon and Full have a pool. Between levels needs no pool and acts under every Item Shuffle.
+LEVEL_ITEMS_ANYWHERE_ITEM_SHUFFLES = frozenset({ItemShuffleScope.NONE, ItemShuffleScope.RANDOM})
+LEVEL_ITEM_SHUFFLE_NAMES = {TRIFORCE_SHUFFLE_FIELD: "Triforce Shuffle",
+                            MAP_COMPASS_SHUFFLE_FIELD: "Map & Compass Shuffle"}
+
+
+def level_items_anywhere_conflict_message(field: str) -> str:
+    label = LEVEL_ITEM_SHUFFLE_NAMES[field]
+    return (f"{label}: Anywhere cannot be used with Item Shuffle: None or Random: Anywhere shuffles these items with "
+            "the other items, and Item Shuffle: None (which Random may draw) shuffles nothing. Choose Item Shuffle: "
+            f"Random (No Vanilla), Item Only, Intra-Dungeon or Full, or set {label} to Between levels or Off.")
+
+
+def level_items_anywhere_conflicts(flags: ZoraFlags, z1r: Settings) -> list[tuple[str, tuple[str, ...]]]:
+    if z1r.option(ITEM_SHUFFLE) not in LEVEL_ITEMS_ANYWHERE_ITEM_SHUFFLES or flags.item_shuffle_no_vanilla:
+        return []
+    return [(level_items_anywhere_conflict_message(name), (name, ITEM_SHUFFLE.id))
+            for name in LEVEL_ITEM_SHUFFLE_FIELDS if getattr(flags, name) is LevelItemShuffle.ANYWHERE]
+
+
 def no_vanilla_conflicts(flags: ZoraFlags, z1r: Settings) -> list[tuple[str, tuple[str, ...]]]:
     if flags.item_shuffle_no_vanilla and z1r.option(ITEM_SHUFFLE) != ItemShuffleScope.RANDOM:
         return [(NO_VANILLA_NEEDS_RANDOM, NO_VANILLA_NEEDS_RANDOM_FIELDS)]
@@ -1158,6 +1191,7 @@ def conflicts(flags: ZoraFlags, z1r: Settings) -> list[tuple[str, tuple[str, ...
             + sword_state_conflicts(flags, z1r) + expanded_dungeon_locations_conflicts(flags, z1r)
             + level_9_pin_conflicts(flags, z1r) + swap_and_swordlish_conflicts(flags, z1r)
             + no_vanilla_conflicts(flags, z1r) + defense_pacing_conflicts(flags, z1r)
+            + level_items_anywhere_conflicts(flags, z1r)
             + universal_drops_v2_conflicts(flags, z1r) + wizzrobe_hand_conflicts(flags, z1r))
 
 
@@ -1179,6 +1213,7 @@ def validate(flags: ZoraFlags, z1r: Settings) -> list[str]:
     reasons.extend(message for message, _names in swap_and_swordlish_conflicts(flags, z1r))
     reasons.extend(message for message, _names in no_vanilla_conflicts(flags, z1r))
     reasons.extend(message for message, _names in defense_pacing_conflicts(flags, z1r))
+    reasons.extend(message for message, _names in level_items_anywhere_conflicts(flags, z1r))
     reasons.extend(message for message, _names in universal_drops_v2_conflicts(flags, z1r))
     reasons.extend(message for message, _names in wizzrobe_hand_conflicts(flags, z1r))
     return reasons

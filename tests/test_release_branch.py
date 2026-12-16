@@ -97,6 +97,38 @@ def test_start_cuts_the_branch_from_the_stamped_commit_with_its_inputs(repo: Pat
     assert settings_of(worktree) == expected
 
 
+ASSETS = Path("temp") / "release" / "assets"
+TEST_STAGE = Path("temp") / "release" / "test-stage.json"
+
+
+def test_start_copies_the_release_assets_promote_needs(repo: Path) -> None:
+    """2.0.2 (2026-11-27): promote in the worktree needs the flags spec's release copy, and the test stage's record and
+    files when that stage checked the commit the branch is cut from."""
+    stamped = git(repo, "rev-parse", "HEAD")
+    (repo / ASSETS).mkdir(parents=True)
+    for name, text in (("zora-flags-2.0.1.json", "{}"), ("zora.apworld", "world"), ("release-notes.md", "notes")):
+        (repo / ASSETS / name).write_text(text)
+    (repo / TEST_STAGE).write_text(json.dumps({"commit": stamped, "apworld": f"{ASSETS}/zora.apworld",
+                                               "notes": f"{ASSETS}/release-notes.md"}))
+    done = tool(repo, "start", "2.0.1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    worktree = repo.parent / WORKTREE
+    for asset in (ASSETS / "zora-flags-2.0.1.json", ASSETS / "zora.apworld", ASSETS / "release-notes.md", TEST_STAGE):
+        assert (worktree / asset).read_text() == (repo / asset).read_text(), asset
+
+
+def test_start_leaves_a_test_stage_of_another_commit_behind(repo: Path) -> None:
+    (repo / ASSETS).mkdir(parents=True)
+    (repo / ASSETS / "zora-flags-2.0.1.json").write_text("{}")
+    (repo / ASSETS / "zora.apworld").write_text("world")
+    (repo / TEST_STAGE).write_text(json.dumps({"commit": "0" * 40, "apworld": f"{ASSETS}/zora.apworld"}))
+    done = tool(repo, "start", "2.0.1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    worktree = repo.parent / WORKTREE
+    assert (worktree / ASSETS / "zora-flags-2.0.1.json").exists()
+    assert not (worktree / TEST_STAGE).exists() and not (worktree / ASSETS / "zora.apworld").exists()
+
+
 @pytest.mark.parametrize("name", [ROMS[1], "private", "music"])
 def test_start_refuses_without_an_input_a_release_needs(repo: Path, name: str) -> None:
     path = repo / name

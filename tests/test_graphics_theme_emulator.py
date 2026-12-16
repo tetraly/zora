@@ -14,14 +14,17 @@ from zora.generate.steps.randomize_boss_groups import OLD_BOSS_GROUPS
 from zora.model.enums import Enemy
 from zora.rom.base_rom import BASE_ROM_PATH
 from zora.rom.graphics_theme import GraphicsTheme, themed_player_rom
+from zora.rom.hidden_tiles import SQUARE_TILES
 from zora.rom.parse.rom_file import parse_rom
 from zora.rom.player_settings import PlayerSettings
+from zora.rom.theme_squares import TILE_BYTES
 
 pytestmark = [pytest.mark.skipif(not BASE_ROM_PATH.exists(), reason="needs the base ROM"), pytest.mark.slow]
 
 SEED = 3
 CUR_LEVEL, IS_UPDATING_MODE, GAME_MODE, GAME_SUBMODE = 0x10, 0x11, 0x12, 0x13
 ENTER_ROOM_MODE = 0x04
+BACKGROUND_TABLE = 0x1000                # the PPU's second pattern table: the background's tiles
 SETTLE_FRAMES = 60
 H = GraphicsTheme.HALLOWEEN
 
@@ -73,8 +76,17 @@ def rom(case: str, theme: GraphicsTheme, revision: str = "PRG0") -> bytes:
     return generate_rom(flags, SEED, base(revision), PlayerSettings(graphics_theme=theme), zora).rom
 
 
+def without_the_squares(overworld: bytes) -> bytes:
+    """The overworld's pattern tables but the background tiles of the theme's un-shared squares
+    (theme_squares.py), which the theme writes after generation and a graphics hack's seed does not have."""
+    start, stop = (BACKGROUND_TABLE + tile * TILE_BYTES for tile in (SQUARE_TILES.start, SQUARE_TILES.stop))
+    return overworld[:start] + overworld[stop:]
+
+
 @pytest.mark.parametrize("case", ["baseline", "oops all bosses"])
 def test_the_art_is_where_the_seed_put_each_tile(case: str) -> None:
+    """As the same seed generated from the themed ROM as a graphics hack, but the overworld's square tiles
+    (ad75a03b: Halloween's un-shared squares, as test_graphics_theme allows on the ROM)."""
     flags, zora = CASES[case]
     rooms = boss_rooms(rom(case, GraphicsTheme.OFF))
     assert len(rooms) >= 9
@@ -82,7 +94,7 @@ def test_the_art_is_where_the_seed_put_each_tile(case: str) -> None:
     as_hack = pattern_tables(generate_rom(flags, SEED, themed_player_rom(base(), H).canvas, PlayerSettings(),
                                           zora).rom, rooms)
     off = pattern_tables(rom(case, GraphicsTheme.OFF), rooms)
-    assert on == as_hack
+    assert without_the_squares(on[0]) == without_the_squares(as_hack[0]) and on[1:] == as_hack[1:]
     assert all(themed != plain for themed, plain in zip(on, off, strict=True))
 
 

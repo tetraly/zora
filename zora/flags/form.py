@@ -157,7 +157,7 @@ _OPTION_LABELS: dict[str, tuple[str, ...]] = {
             "Random"),
     "C02": ("First quest", "Second quest", "Mixed", "Generated shapes", "Mixed with shapes",
             "Random without shapes", "Random"),
-    "C03": ("Normal", "Helpful", "Community", "Deceptive", "Mixed", "Blank", "Random"),
+    "C03": ("Normal", "Helpful", "Community", "Deceptive", "Mixed", "Blank", "Tutorial"),
     "C04": ("Normal", "Easy shuffle", "Full shuffle", "Wooden-sword screen"),
     "C05": ("Vanilla", "Dungeon doors only", "Non-dungeon caves only", "All caves", "Random"),
     "C06": ("None", "Dungeon items only", "Within each dungeon",

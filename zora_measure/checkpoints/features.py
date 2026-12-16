@@ -174,15 +174,15 @@ def dungeon_arrival_codes(gw: GameWorld) -> bool:
 
 
 def person_appearances(gw: GameWorld) -> dict[str, int]:
-    """FP-PERSON-01: how many of the 17 cave person types take each of the
+    """FP-PERSON-01: how many of the 17 cave person entries take each of the
     four appearances $58-$5B."""
     from zora.generate.steps.person_appearances import (
         APPEARANCE_COUNT,
-        CAVE_PERSON_TYPES,
+        CAVE_PERSON_ENTRIES,
         FIRST_APPEARANCE,
         person_appearance,
     )
-    shown = Counter(person_appearance(gw, object_type) for object_type in CAVE_PERSON_TYPES)
+    shown = Counter(person_appearance(gw, entry) for entry in CAVE_PERSON_ENTRIES)
     return {f"${code:02X}": shown[code]
             for code in range(FIRST_APPEARANCE, FIRST_APPEARANCE + APPEARANCE_COUNT)}
 

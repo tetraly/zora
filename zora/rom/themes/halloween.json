@@ -507,5 +507,13 @@
    21,
    48
   ]
+ },
+ "overworldSquares": {
+  "squares": [
+   30,
+   35,
+   37
+  ],
+  "data": "AAAAAITA6Oj58SEAAAAAALi4+PGhoampAAAAAAAAAAAAAAAAAAAAAP//////////AAAAAAAAAwb////////8+ADoBwhgZgAA/+93i2B2twDAP0CnwMDAwAA/QIafoJaWAAAAYw0AIAD///9/bQa4AHcAr0JWw07DAACBQkJCQkLAwMDAgID37ICWloA/gEKsvaD2gAqv+gCQICCP+qoqANdCz8JXCO4JQkJCQhAICAh3EPcAAKr/ABAQEIB/qqoA"
  }
 }

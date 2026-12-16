@@ -456,8 +456,8 @@ def assemble(src: Path, bins: Path, out: Path) -> tuple[bytes, dict[str, int]]:
     objects = []
     for source in sorted(src.glob("*.asm")):
         obj = out / f"{source.stem}.o"
-        subprocess.run(["ca65", "-g", str(source), "-o", str(obj), "--bin-include-dir", str(bins)],
-                       check=True)
+        subprocess.run(["ca65", "-g", str(source), "-o", str(obj), "--bin-include-dir", str(bins),
+                        "-l", str(out / f"{source.stem}{LISTING_SUFFIX}"), "--list-bytes", "0"], check=True)
         objects.append(str(obj))
     image, labels = out / "Z.bin", out / "labels.txt"
     subprocess.run(["ld65", "-o", str(image), "-C", str(src / "Z.cfg"), *objects,
@@ -469,6 +469,244 @@ def assemble(src: Path, bins: Path, out: Path) -> tuple[bytes, dict[str, int]]:
         if label.startswith("." + EXPORT_PREFIX):
             exports[label[1:]] = int(value, 16)
     return header + image.read_bytes(), exports
+
+
+# --- address references ------------------------------------------------------
+# Every ROM address a patch's code or data holds, as the assembler resolved it, for the PRG1 check
+# (tests/test_address_references.py; docs/reports/postmortem-prg1-a-button.md). ca65's listing marks each byte
+# the linker filled in ("rr"); the debug file places each listing line in the image. A patch's statements are
+# those whose bytes it changed. Each holds an address as a word (an absolute operand, `.ADDR`, `.WORD`) or as
+# two halves (`#<X` and `#>X`, or `.BYTE <X` and `.BYTE >X`, however far apart, paired by their expression).
+# Any other relocated byte stops the build, so no address the linker resolved goes unread.
+
+LISTING_SUFFIX = ".lst"
+LISTING_OFFSET = slice(0, 6)            # a listing line: the segment offset, then the bytes, then the source
+LISTING_BYTES = slice(11, 23)
+LISTING_SOURCE = 24
+RELOCATED = "rr"
+MNEMONICS = frozenset(
+    "ADC AND ASL BCC BCS BEQ BIT BMI BNE BPL BRK BVC BVS CLC CLD CLI CLV CMP CPX CPY DEC DEX DEY EOR INC INX INY "
+    "JMP JSR LDA LDX LDY LSR NOP ORA PHA PHP PLA PLP ROL ROR RTI RTS SBC SEC SED SEI STA STX STY TAX TAY TSX TXA "
+    "TXS TYA".split())
+WORD_DIRECTIVES = frozenset({".ADDR", ".WORD"})
+BYTE_DIRECTIVES = frozenset({".BYTE", ".BYT"})
+SEGMENT_DIRECTIVE = re.compile(r'\.SEGMENT\s+"(\w+)"', re.IGNORECASE)
+SYMBOL_LIST = re.compile(r"^\s*\.(IMPORT|EXPORT)\s+(.*)$", re.IGNORECASE)
+IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+LABEL_PREFIX = re.compile(r"^\s*(?:@?\w+:|:)")
+REFERENCES_FILE = ASM / "address_references.json"
+# The references of the patches the last build_all built, under their names in REFERENCES_FILE (as
+# tests/test_revision.py's patch_writes names them: "code NAME", "2.0 flags NAME", "ASNB NAME",
+# "setting NAME=CHOICE"); each builder fills its own.
+BUILT_REFERENCES: dict[str, list[dict[str, object]]] = {}
+REFERENCES_PREFIX = "code "
+
+
+@dataclass
+class Statement:
+    """One source line of a bank file as the listing shows it, with its continuation lines' bytes."""
+    bank: int
+    source: str
+    offsets: list[int] = field(default_factory=list)     # headered file offsets
+    relocated: list[bool] = field(default_factory=list)
+
+
+def _code_part(source: str) -> str:
+    """The statement without its comment and its labels."""
+    if '"' not in source:
+        text = source.split(";", 1)[0]
+    else:
+        code, quoted = [], False
+        for char in source:
+            if char == '"':
+                quoted = not quoted
+            if char == ";" and not quoted:
+                break
+            code.append(char)
+        text = "".join(code)
+    while match := LABEL_PREFIX.match(text):
+        text = text[match.end():]
+    return text.strip()
+
+
+def _items(operand: str) -> list[str]:
+    """A directive's comma-separated items (commas inside parentheses or quotes stay)."""
+    items, depth, quoted, current = [], 0, False, []
+    for char in operand:
+        quoted ^= char == '"'
+        depth += (char == "(") - (char == ")") if not quoted else 0
+        if char == "," and depth == 0 and not quoted:
+            items.append("".join(current).strip())
+            current = []
+        else:
+            current.append(char)
+    return [*items, "".join(current).strip()] if operand.strip() else items
+
+
+def listing_statements(src: Path, obj: Path, banks: set[int]) -> list[Statement]:
+    """Every statement of the bank files of `banks` that assembles to bytes, at its file offsets."""
+    segments = {}
+    for text in (obj / DEBUG_FILE).read_text().splitlines():
+        if text.startswith("seg\t"):
+            record = dict(item.split("=", 1) for item in text.partition("\t")[2].split(","))
+            if "ooffs" in record:
+                segments[record["name"].strip('"')] = int(record["ooffs"])
+    statements: list[Statement] = []
+    for source_file in sorted(src.glob("Z_*.asm")):
+        bank = int(source_file.stem.split("_")[1])
+        if bank not in banks:
+            continue
+        segment: str | None = None
+        statement: Statement | None = None
+        for line in (obj / f"{source_file.stem}{LISTING_SUFFIX}").read_text().splitlines():
+            if len(line) < LISTING_BYTES.start or not re.fullmatch(r"[0-9A-F]{6}", line[LISTING_OFFSET]):
+                continue
+            source = line[LISTING_SOURCE:]
+            if source.strip():
+                if ".SEGMENT" in source.upper() and (found := SEGMENT_DIRECTIVE.search(_code_part(source))):
+                    segment = found[1]
+                statement = Statement(bank, source)
+                statements.append(statement)
+            tokens = line[LISTING_BYTES].split()
+            if not tokens or statement is None or segment not in segments:
+                continue
+            base = NES_HEADER_SIZE + segments[segment] + int(line[LISTING_OFFSET], 16)
+            statement.offsets += [base + index for index in range(len(tokens))]
+            statement.relocated += [token == RELOCATED for token in tokens]
+    return [statement for statement in statements if statement.offsets]
+
+
+def _symbol_banks(src: Path) -> tuple[dict[str, int], dict[int, set[str]]]:
+    """Each exported name's bank, and each bank file's imported names."""
+    exports: dict[str, int] = {}
+    imports: dict[int, set[str]] = defaultdict(set)
+    for source_file in sorted(src.glob("Z_*.asm")):
+        bank = int(source_file.stem.split("_")[1])
+        for line in source_file.read_text().splitlines():
+            if "PORT" in line.upper() and (match := SYMBOL_LIST.match(_code_part(line))):
+                names = {name.split(":")[0].strip() for name in match[2].split(",")}
+                if match[1].upper() == "EXPORT":
+                    exports.update(dict.fromkeys(names, bank))
+                else:
+                    imports[bank] |= names
+    return exports, imports
+
+
+def _target(address: int, bank: int, expression: str, exports: dict[str, int], imports: set[str]) -> int | None:
+    """The file offset `address` points at: in the fixed bank, in the bank that exports the expression's
+    imported symbol, else in the statement's own bank. None for RAM."""
+    if address < SWITCHED_BANK_BASE:
+        return None
+    if address >= FIXED_BANK_BASE:
+        return file_offset(address, FIXED_BANK)
+    imported = [name for name in IDENTIFIER.findall(expression) if name in imports]
+    return file_offset(address, exports[imported[0]] if imported else bank)
+
+
+def address_references(src: Path, obj: Path, before: bytes, after: bytes) -> list[dict[str, object]]:
+    """The addresses the statements that changed between `before` and `after` hold: words (an absolute
+    operand, `.ADDR`, `.WORD`) and pairs of halves, each with its sites, its value, the file offset it points at
+    (None for RAM and the zero page) and its expression. SystemExit for a relocated byte it cannot read."""
+    changed = {offset for offset in range(len(after)) if before[offset] != after[offset]}
+    if not changed:
+        return []
+    exports, imports = _symbol_banks(src)
+    banks = {min((offset - NES_HEADER_SIZE) // BANK_SIZE, FIXED_BANK) for offset in changed}
+    words: list[dict[str, object]] = []
+    halves: dict[str, dict[str, list[int]]] = defaultdict(lambda: {"high": [], "low": []})
+    bank_of_half: dict[str, int] = {}
+    for statement in listing_statements(src, obj, banks):
+        if not changed.intersection(statement.offsets):
+            continue
+        code = _code_part(statement.source)
+        word, _, operand = code.partition(" ")
+        word, operand = word.upper(), operand.strip()
+        offsets, explained = statement.offsets, [False] * len(statement.offsets)
+        found_words: list[tuple[int, str]] = []
+        found_halves: list[tuple[int, str]] = []
+        if word in MNEMONICS and len(offsets) == 3:
+            found_words.append((1, operand))
+        elif word in MNEMONICS and len(offsets) == 2 and operand[:2] in ("#<", "#>"):
+            found_halves.append((1, operand[1:]))
+        elif word in WORD_DIRECTIVES:
+            found_words += [(2 * index, item) for index, item in enumerate(_items(operand))]
+        elif word in BYTE_DIRECTIVES and any(statement.relocated):
+            items = _items(operand)
+            if len(items) != len(offsets):
+                raise SystemExit(f"bank {statement.bank} {statement.source.strip()!r}: cannot pair its bytes")
+            found_halves += [(index, item) for index, item in enumerate(items) if item[:1] in "<>"]
+        for index, expression in found_words:
+            site = offsets[index]
+            address = after[site] | after[site + 1] << 8
+            explained[index] = explained[index + 1] = True
+            words.append({"kind": "word", "sites": [site], "address": address, "expression": expression,
+                          "target": _target(address, statement.bank, expression, exports, imports[statement.bank])})
+        for index, expression in found_halves:
+            key = re.sub(r"\s+", "", expression[1:]).removeprefix("(").removesuffix(")")
+            halves[key]["high" if expression[0] == ">" else "low"].append(offsets[index])
+            bank_of_half[key] = statement.bank
+            explained[index] = True
+        for index, relocated in enumerate(statement.relocated):
+            if relocated and not explained[index]:
+                raise SystemExit(f"bank {statement.bank} {statement.source.strip()!r}: a relocated byte this "
+                                 "check cannot read as an address (asm_patches.py address_references)")
+    pairs = []
+    for key, sites in sorted(halves.items()):
+        if not (sites["high"] and sites["low"]):
+            continue                    # a constant's low or high byte alone (`AND #<~MASK`), no address
+        address = after[sites["high"][0]] << 8 | after[sites["low"][0]]
+        pairs.append({"kind": "split", "sites": {"high": sites["high"], "low": sites["low"]}, "address": address,
+                      "expression": key,
+                      "target": _target(address, bank_of_half[key], key, exports, imports[bank_of_half[key]])})
+    return sorted(words, key=lambda word: word["sites"][0]) + pairs  # type: ignore[index]
+
+
+def prg1_references(references: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The references REFERENCES_FILE keeps: every pair of halves, and every word pointing at, or one byte
+    before (an address minus 1, for RTS), code or data PRG1 moves or changes."""
+    from zora.rom.revision import PRG1_CHANGED, move_of
+
+    def prg1s(target: object) -> bool:
+        return isinstance(target, int) and any(
+            move_of(at) is not None or any(start <= at < end for start, end in PRG1_CHANGED)
+            for at in (target, target + 1))
+    def shown(reference: dict[str, object]) -> dict[str, object]:
+        """In hex, as docs/rom-map.md writes them: sites and targets as file offsets, the address as the CPU's."""
+        sites = reference["sites"]
+        return {**reference, "address": f"${reference['address']:04X}",
+                "target": f"0x{reference['target']:05X}" if isinstance(reference["target"], int) else None,
+                "sites": ({part: [f"0x{site:05X}" for site in found] for part, found in sites.items()}
+                          if isinstance(sites, dict) else [f"0x{site:05X}" for site in sites])}  # type: ignore[attr-defined]
+    return [shown(reference) for reference in references
+            if reference["kind"] == "split" or prg1s(reference["target"])]
+
+
+def recorded_references() -> dict[str, list[dict[str, object]]]:
+    """REFERENCES_FILE: each patch's references, as its builder last wrote them."""
+    import json
+    return json.loads(REFERENCES_FILE.read_text()) if REFERENCES_FILE.exists() else {}
+
+
+def write_references(prefix: str, entries: dict[str, list[dict[str, object]]]) -> None:
+    """Replace REFERENCES_FILE's entries under `prefix` with `entries`."""
+    import json
+    recorded = {name: refs for name, refs in recorded_references().items() if not name.startswith(prefix)}
+    recorded.update(entries)
+    entries_text = []
+    for name, refs in sorted(recorded.items()):
+        body = ",\n".join(f"    {json.dumps(ref, sort_keys=True)}" for ref in refs)
+        entries_text.append(f"  {json.dumps(name)}: [\n{body}\n  ]" if refs else f"  {json.dumps(name)}: []")
+    REFERENCES_FILE.write_text("{\n" + ",\n".join(entries_text) + "\n}\n")
+
+
+def references_current(prefix: str, entries: dict[str, list[dict[str, object]]]) -> bool:
+    """Whether REFERENCES_FILE's entries under `prefix` are `entries` (a builder's check and fresh-build test)."""
+    recorded = {name: refs for name, refs in recorded_references().items() if name.startswith(prefix)}
+    return recorded == entries
+
+
+def built_references(prefix: str) -> dict[str, list[dict[str, object]]]:
+    return {name: refs for name, refs in BUILT_REFERENCES.items() if name.startswith(prefix)}
 
 
 # Changed bytes closer than this join one run, so a run keeps the unchanged
@@ -592,6 +830,10 @@ class SourceTree:
         self.image, self.exports = assemble(self.src, self.bins, self.obj)
         return self.image
 
+    def references(self, before: bytes) -> list[dict[str, object]]:
+        """The PRG1-relevant address references of what the last build changed against `before`."""
+        return prg1_references(address_references(self.src, self.obj, before, self.image))
+
     def copy(self, work: Path) -> "SourceTree":
         """An independent copy in `work` (the same sources and last build)."""
         for part in ("src", "bin", "obj"):
@@ -617,6 +859,7 @@ def build_all() -> tuple[Patches, dict[str, int]]:
     for name in series():
         before = tree.image
         patches[name] = patch_pieces(before, tree.apply(series_patch(name)), original)
+        BUILT_REFERENCES[f"{REFERENCES_PREFIX}{name}"] = tree.references(before)
     return patches, export_offsets(tree.exports)
 
 
@@ -744,12 +987,15 @@ def main() -> int:
     patches, symbols = build_all()
     report(patches)
     text = render(patches, symbols)
+    references = built_references(REFERENCES_PREFIX)
     if args.command == "build":
         OUTPUT.write_text(text)
-        print(f"wrote {OUTPUT.relative_to(REPO)}")
+        write_references(REFERENCES_PREFIX, references)
+        print(f"wrote {OUTPUT.relative_to(REPO)} and its entries of {REFERENCES_FILE.relative_to(REPO)}")
         return 0
-    if OUTPUT.read_text() != text:
-        print(f"{OUTPUT.relative_to(REPO)} is out of date: run `scripts/asm_patches.py build`")
+    if OUTPUT.read_text() != text or not references_current(REFERENCES_PREFIX, references):
+        print(f"{OUTPUT.relative_to(REPO)} or {REFERENCES_FILE.relative_to(REPO)} is out of date: "
+              "run `scripts/asm_patches.py build`")
         return 1
     print("up to date")
     return 0

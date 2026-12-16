@@ -180,7 +180,9 @@ def modifiers() -> list[dict[str, Any]]:
 
 
 # Triforce Shuffle and Map & Compass Shuffle (docs/design/archipelago-items.md piece 7): each acts under every Item
-# Shuffle but None. Anywhere reaches as far as Item Shuffle does; Between levels keeps each kind in its own spots
+# Shuffle it is allowed with (Tetra's rulings, 2026-11-29 and 2026-11-30). Anywhere reaches as far as Item Shuffle
+# does, and is refused with None and plain Random; Between levels acts under every Item Shuffle, keeping each kind in
+# its own spots
 ACTING_SCOPES = [int(scope) for scope in NO_VANILLA_ITEM_SHUFFLES]
 REACH = {str(int(ItemShuffleScope.DUNGEON_ITEMS_ONLY)): "anywhere",
          str(int(ItemShuffleScope.WITHIN_EACH_DUNGEON)): "own_level", str(int(ItemShuffleScope.FULL)): "anywhere"}
@@ -191,13 +193,15 @@ BETWEEN_LEVELS = int(zora_flags.LevelItemShuffle.BETWEEN_LEVELS)
 
 
 def _acting_when(field: str, value: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """A level-item shuffle's value acting (applies_when) and maybe acting (unknown_when: Item Shuffle Random, which
-    may draw None unless Random (No Vanilla))."""
-    random_scope = int(ItemShuffleScope.RANDOM)
-    no_vanilla = zora_flags.ITEM_SHUFFLE_NO_VANILLA_FIELD
-    return ([{field: [value], ITEM_SHUFFLE_SCOPE.id: ACTING_SCOPES},
-             {field: [value], ITEM_SHUFFLE_SCOPE.id: [random_scope], no_vanilla: [1]}],
-            [{field: [value], ITEM_SHUFFLE_SCOPE.id: [random_scope], no_vanilla: [0]}])
+    """A level-item shuffle's value acting (applies_when) and maybe acting (unknown_when, never: each acts whenever it
+    is allowed). Between levels acts under every Item Shuffle; Anywhere is allowed only with an Item Shuffle that has a
+    pool, Item Only, Intra-Dungeon, Full or Random (No Vanilla), and refused with None and plain Random
+    (zora_flags.level_items_anywhere_conflicts; Tetra's ruling, 2026-11-30)."""
+    if value == ANYWHERE:
+        no_vanilla = zora_flags.ITEM_SHUFFLE_NO_VANILLA_FIELD
+        return ([{field: [value], ITEM_SHUFFLE_SCOPE.id: ACTING_SCOPES},
+                 {field: [value], ITEM_SHUFFLE_SCOPE.id: [int(ItemShuffleScope.RANDOM)], no_vanilla: [1]}], [])
+    return [{field: [value]}], []
 
 
 def level_item_pool_modifiers() -> list[dict[str, Any]]:
@@ -214,7 +218,8 @@ def level_item_pool_modifiers() -> list[dict[str, Any]]:
             "about": ("Anywhere: each named item is an item of its own, shuffled with the others: within its own "
                       "level (own_level) or into any level, cave or shop ware the shuffle reaches (anywhere). Where "
                       "Item Shuffle is Random the reach is unknown. A level's Triforce room, map room and compass "
-                      "room then hold whatever the shuffle put there."),
+                      "room then hold whatever the shuffle put there. Anywhere needs an Item Shuffle with a pool: "
+                      "a string with it and Item Shuffle None or plain Random is refused."),
         })
         applies, unknown = _acting_when(field, BETWEEN_LEVELS)
         entries.append({
@@ -222,7 +227,8 @@ def level_item_pool_modifiers() -> list[dict[str, Any]]:
             "unknown_when": unknown, "items": items,
             "about": ("Between levels: each level still holds exactly one item of each named kind, where Off would "
                       "put it, but which level's it is was shuffled among that kind's levels: level 3's Triforce "
-                      "room may hold Level 6 Triforce. Each shows its own level's number and works for that level."),
+                      "room may hold Level 6 Triforce. Each shows its own level's number and works for that level. "
+                      "It acts under every Item Shuffle, None included."),
         })
     return entries
 

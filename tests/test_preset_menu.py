@@ -4,7 +4,7 @@ no variant A without level encoding, and no Random% (published variant B, form.H
 kept in presets.py. Three community flagsets (owner, 2026-10-18), each its published string:
 OHK0HPla Remastered, TTP5: Muffle Rug (B22 off with B23 on, kept as given: FL-DEP-06) and TTP5: Pick
 5; and the 2026 tournament presets TTP5: Uphill Battle and SGLive Onsite 2026 (owner, beta 8); then
-Zora The Explorer weeks 1 to 5 and Consternation Plus (2026-11-17), each with its ZORA string. The
+Zora The Explorer weeks 1 to 5, Consternation Plus (2026-11-17) and La Hora De ZORA (2026-12-15), each with its ZORA string. The
 other presets are unchanged. The menu is presets.PRESET_LIST in its order, hidden entries aside. The
 browser half (Pyodide gives the same bytes as Python) is the manual check in docs/packaging.md; here the
 worker's own call (zora-worker.js: generate_rom with the page's player settings) is checked to give the
@@ -61,6 +61,8 @@ RACE_PRESETS = {
     "Zora The Explorer Week 4": ("143oNtDD4PAvB!U8nSk4mxFW0br2w5YUspe7sx", "10.JpaUYAv"),
     "Zora The Explorer Week 5": ("143oNtDD4PAvB!U8nSk4mxFW0br2w5YUspe7sx", "13.7Zg4ZxiL"),
     "Consternation Plus": ("oIbnPfPb01Hll3D29Bc2!etrojQOSjJQZUULH", "18.1DzN7gO9LZ4p"),
+    # Tetra's ruling, 2026-12-15 (tests/test_la_hora_de_zora.py)
+    "La Hora De ZORA": ("oIcvPD4avxVX6Dp2A3GR3TKC3ncf2PZFmNSTB", "24.cP!!Rg3Y5kUV!"),
 }
 SEED = 1
 ENCODED_ONLY = pytest.mark.skipif(not level_encoding.is_available(), reason="needs the encoder")

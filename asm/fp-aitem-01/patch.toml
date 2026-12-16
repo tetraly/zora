@@ -1,0 +1,89 @@
+# ZORA FP-AITEM-01: an item on the A button in place of the sword, chosen in the item screen's A mode
+# (A switches modes; B mode is the original game's).
+# asm/README.md describes this file.
+
+[[segment]]
+name = "ZORA_FP_AITEM_01"
+bank = 6
+size = 0x130        # 301 bytes used; the builder places it
+
+[[segment]]
+name = "ZORA_FP_AITEM_01_MODE"
+bank = 6
+start = 0xB400      # the item screen's two modes, at the start of bank 6's largest free run
+
+[[segment]]
+name = "ZORA_FP_AITEM_01_MENU"
+bank = 5
+start = 0xBDB2      # AModeMenu, the bank 5 calls of the two modes: Compass Chime's freed 14 bytes
+
+[[segment]]
+name = "ZORA_FP_AITEM_01_OPEN"
+bank = 5
+start = 0xBEF7      # AModeOpen: after lozft's $BEE0-$BEF6, before Mirror Overworld's site at $BF00
+
+[imports]
+bank_05 = ["AItemCallBank6", "AItemMenuHook"]
+bank_06 = ["DrawItemInInventory", "WieldSword", "WieldBoomerang", "WieldBomb", "WieldArrow",
+           "WieldNothing", "WieldCandle", "WieldFlute", "WieldFood", "WieldPotion", "WieldRod"]
+bank_07 = ["UpdateSubmenuSelection", "AItemDispatch"]
+
+[exports]
+bank_05 = ["UpdateSubmenuSelection", "WieldSword", "WieldBoomerang", "WieldArrow",
+           "WieldNothing", "WieldFood", "WieldPotion", "WieldRod"]
+bank_06 = ["AItemDispatch"]
+bank_07 = ["AItemCallBank6", "AItemMenuHook"]
+
+[[hook]]
+name = "item-screen-a"
+offset = 0x140E7
+length = 3
+note = "UpdateMenuActive: the item screen goes through AModeMenu (bank 5): bank 6's AModeBefore, UpdateSubmenuSelection when it asks, then bank 6's AItemMenu (the two modes; both status-bar boxes are drawn)."
+code = """
+    JSR AModeMenu
+"""
+
+[[hook]]
+name = "item-screen-open"
+offset = 0x14048
+length = 3
+note = "UpdateMenuCommon1, once at every opening of the item screen: AModeOpen puts it in B mode, then hides the sprites as before."
+code = """
+    JSR AModeOpen
+"""
+
+[[hook]]
+name = "a-button"
+offset = 0x172AE
+length = 19
+note = "Link_HandleInput: Link_FilterInput runs on $FF to get its edge mask (the buttons are kept in [03]); bank 6 applies the mask and uses the sword or the A item. The B code after it is unchanged."
+code = """
+    LDA ButtonsPressed
+    STA $03
+    LDA #$FF
+    STA ButtonsPressed
+    JSR Link_FilterInput
+    LDX #$02
+    JSR AItemCallBank6
+    .RES 3, $EA
+"""
+
+[[hook]]
+name = "status-bar-sword"
+offset = 0x1E7E7
+length = 23
+note = "DrawStatusBarSword: the A box is drawn by bank 6 (sword or A item). Its 23 bytes also hold AItemCallBank6, the trampoline into bank 6, and AItemMenuHook."
+code = """
+    LDX #$00
+AItemCallBank6:
+    LDA #$06
+    JSR SwitchBank
+    JSR AItemDispatch
+    LDA #$05
+    JMP SwitchBank
+AItemMenuHook:
+    JSR UpdateSubmenuSelection
+    LDX #$01
+    BNE AItemCallBank6
+    .RES 1, $FF
+"""

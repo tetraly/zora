@@ -79,7 +79,8 @@ PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
     ),
     "fp-hot-01": (
         (0x0B010, bytes.fromhex("298405121d0e161cff298405190a1e1c0effa000ad7a06f002a009a200b900b09d7f6cc8e8e009d0f4"
-                                "a5f82920f018ad7a06d011ac5606c00fd002a007a90120dcffa90060a92060")),
+                                "a5f82920f020ad7a06d019ac56062050b0ad56060980cd2d65d006ac56062050b0a90060a92060c00f"
+                                "d002a007a9014cdc")),
         (0x140E5, bytes.fromhex("d2b9")),
         (0x179D0, bytes.fromhex("298405121d0e161cff298405190a1e1c0eff20a7b6a5f82920f023ad7a0649018d7a06a000ad7a06f0"
                                 "02a009a200b9c0b99d7f6cc8e8e009d0f4a930851460")),
@@ -89,10 +90,12 @@ PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
     ),
     "fp-prog-01": (
         (0x04658, bytes.fromhex("205fbe")),
-        (0x04920, bytes.fromhex("a1be")),
+        (0x04920, bytes.fromhex("9fbe")),
+        (0x064C0, bytes.fromhex("20e7be9012ac40bef0028503c503f002b004a501c90160a008d9dba4f0058810f81860a401b95706c9"
+                                "0160050a0b0c0d1011141c")),
         (0x07E50, bytes.fromhex("0100000000ffff01020304ad500338e974a8a9ffc007b003b944be8502a8608d13048a48204bbea202"
-                                "a4023008b9bee63d7706d010bd2204293f20e0be90198503a501f009a9009d3004a93f8503bd220429"
-                                "c005039d2204ca10ce68aaad130460200c73204bbe300eb9bee63d41bef0061d77069d770660")),
+                                "a402300eb9bee63d7706f006a93f8503d00cbd2204293f850320b0a49005a9009d3004bd220429c005"
+                                "039d2204ca10d068aaad130460200c73204bbe300eb9bee63d41bef0061d77069d770660")),
         (0x07EF0, bytes.fromhex("ac40bed00218608500c91fb047e91cc9029034a400b9a4728501b9c87238e920c910b03049ff386500"
                                 "a40138795706a8a9008500b9a472c501f00588e600d0f4a5008501983860ad75068501ad740618691d"
                                 "3860a5001860")),
@@ -177,6 +180,31 @@ PATCHES: dict[str, tuple[tuple[int, Piece], ...]] = {
         (0x0A539, bytes.fromhex("20e3b7ea")),
         (0x0B7D2, bytes.fromhex("20000125201f012523a0012523bf012520210127203e012723810127239e0127ffa900850aa91a8514"
                                 "a020b9c2b79914038810f760")),
+    ),
+    "fp-aitem-01": (
+        (0x1404A, bytes.fromhex("be")),
+        (0x140E8, bytes.fromhex("b2bd")),
+        (0x172AE, bytes.fromhex("a5f88503a9ff85f8208c8da20220d9e7eaeaea")),
+        (0x17DC2, bytes.fromhex("a20320d9e7cad0032026b74ce9e7")),
+        (0x17F07, bytes.fromhex("a9008d78034cf7e5")),
+        (0x1AF40, bytes.fromhex("2041afe001f02590034c00b4a91f4c99afad2d65f015100e4980c90ff00dc909b004c903d005a9008d"
+                                "2d65604cc3b4eaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaae5606d008a2"
+                                "1ebd5706d001cabd5706f009a9cf8501a97c20eaafa9cf8501ad2d651040297faad00fa21ebd5706d0"
+                                "3ccabd5706d036f027e00fd00cad5e06f007a207a9878d2d65bd5706d01fe007d00ead6606f009a20f"
+                                "a98f8d2d65d00da9008d2d65a200bd5706d00160a994488aa86885004c35e7ad2d653016a50325f885"
+                                "f81038a54c0d2e05d031a98da0ff4c39b0a50329804a25f80a8502a50325f8297f050285f81014ad2d"
+                                "65297fc90ff00b0aaabc4bb0bd4cb04c39b060aa6885006885018a489848a50148a5004860378edc70"
+                                "718ea58e4e7170efa68eb58ec68e")),
+        (0x1B410, bytes.fromhex("e003f0034cf3af2c78033003a20160ad780329f00d56068d78032035b4adf80385ef90032045b4a200"
+                                "ad2d65f006297f8d5606e860adf803c5eff007c904b003c901601860ad2d65f00b297fc90fd002a907"
+                                "a81009a0ffa5ef4ab002a009a2092088b49005ad5706d009209db4d008cad0ee60a900f003980980cd"
+                                "2d65f0088d2d65a9018d020660a5ef4a9008c8c009900aa0006088c0ff9002a00860c003f01f984d78"
+                                "03290ff01798d007ad74060d750660b95706f007c002d003ad5a0660a900602c78031019ad7803290f"
+                                "8d5606ad2d65d0032015b52007b5f024a940d018ad56060980cd2d65d005a9008d2d652007b52980f0"
+                                "0aa9c08d7803a9018d0206202eb54c7cafa5fa2908d005a5f829c060a90060a9f88d1c028d2002a200"
+                                "bd5706f009a9368501a9404ceaaf602c7803502ba514d027ad02031022a203bd5fb59d0203ca10f7a9"
+                                "ff8d06032c78033005a90b8d0503ad780329bf8d7803602a46010a")),
+        (0x1E7E9, bytes.fromhex("a90620acff2030afa9054cacff2026b7a201d0ecff")),
     ),
 }
 

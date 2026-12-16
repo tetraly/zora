@@ -80,10 +80,12 @@ BOOK_TO_UNDERSTAND_NPCS = "ht-book-01"
 BLANK_HINTS = "ht-hint-07"
 
 # PI-CODE-01 (docs/design/progressive-items-plan.md; docs/progressive-patches.md):
-# fp-prog-01 (bank 1: caves and shops) is written with Progressive Items or Shop
-# Items in the Item Pool on, and fp-prog-02 (banks 5 and 4: room, coast and Armos
-# items) with Progressive Items on. Its ResolveProgressive copies do not read the
-# on/off byte, so leaving the patch out turns those upgrades off.
+# fp-prog-01 (bank 1: caves and shops) is written in every ROM, since a ware the player
+# can't gain from is shown free with a blank price whatever the flags (Tetra's ruling,
+# 2026-12-01); its on/off byte turns the upgrades and the buy-once rule's wares on.
+# fp-prog-02 (banks 5 and 4: room, coast and Armos items) is written with Progressive
+# Items on. Its ResolveProgressive copies do not read the on/off byte, so leaving the
+# patch out turns those upgrades off.
 PROGRESSIVE_CAVES = "fp-prog-01"
 PROGRESSIVE_ROOM_ITEMS = "fp-prog-02"
 PROGRESSIVE_ITEMS_BYTE = SYMBOLS["ZORA_B1_ProgressiveItems"]
@@ -109,19 +111,16 @@ REBUYABLE_ITEMS = frozenset({Item.BOMBS, Item.BAIT, Item.MAGICAL_SHIELD, Item.KE
 ONE_TIME_POTION_SHOP_WARE = (SHOPS_BY_NUMBER.index(Destination.POTION_SHOP), POTION_SHOP_MIDDLE)
 
 
-def left_out_patches(book_is_an_atlas: bool, progressive_items: bool, shop_items_in_pool: bool,
-                     potion_shop_in_pool: bool = False, start_items: bool = False,
+def left_out_patches(book_is_an_atlas: bool, progressive_items: bool, start_items: bool = False,
                      start_rooms_moved: bool = False, book_to_understand_npcs: bool = False,
                      blank_hints: bool = False) -> tuple[str, ...]:
-    """The code patches a seed's settings leave out (FL-OFF-05, PI-CODE-01; fp-prog-01's buy-once
-    rule also with Shuffle Blue Potion on; fp-start-02 unless a seed
+    """The code patches a seed's settings leave out (FL-OFF-05; fp-prog-02 unless Progressive
+    Items is on, PI-CODE-01, while fp-prog-01 is in every ROM; fp-start-02 unless a seed
     starts with other items than PRG0's, FP-START-02; fp-entr-01-sides unless the start-room swap
     ran, PS-START; ht-book-01 unless B48 is on, HT-BOOK-01; ht-hint-07 unless the hints are Blank, HT-HINT-07)."""
     left_out = []
     if not book_is_an_atlas:
         left_out.append(BOOK_IS_AN_ATLAS)
-    if not (progressive_items or shop_items_in_pool or potion_shop_in_pool):
-        left_out.append(PROGRESSIVE_CAVES)
     if not progressive_items:
         left_out.append(PROGRESSIVE_ROOM_ITEMS)
     if not start_items:
@@ -171,11 +170,12 @@ def one_time_wares(world: GameWorld, one_time_places: Collection[tuple[int, int]
 def code_patch_writes(world: GameWorld | None = None, left_out: Collection[str] = (),
                       progressive_items: bool = False,
                       one_time_places: Collection[tuple[int, int]] = (),
-                      bait_in_pool: bool = False) -> list[tuple[int, bytes]]:
+                      bait_in_pool: bool = False, buy_once: bool = False) -> list[tuple[int, bytes]]:
     """Every patch's changed bytes as (file offset, bytes), in build order,
     with `world`'s per-seed data in place (without it, the placeholders).
     The patches named in left_out are not written."""
-    data = seed_data(world, progressive_items, one_time_places, bait_in_pool) if world is not None else {}
+    data = (seed_data(world, progressive_items, one_time_places, bait_in_pool, buy_once)
+            if world is not None else {})
     writes = []
     for name, pieces in PATCHES.items():
         if name in left_out:
@@ -190,14 +190,18 @@ def code_patch_writes(world: GameWorld | None = None, left_out: Collection[str] 
 
 
 def seed_data(world: GameWorld, progressive_items: bool = False,
-              one_time_places: Collection[tuple[int, int]] = (), bait_in_pool: bool = False) -> dict[int, int]:
+              one_time_places: Collection[tuple[int, int]] = (), bait_in_pool: bool = False,
+              buy_once: bool = False) -> dict[int, int]:
     """The bytes inside the patches that a seed sets: file offset -> value. fp-prog-01's
     on/off byte is 1 with Progressive Items on (0 keeps only the buy-once rule, PI-CODE-01);
-    with start items or start pieces, fp-start-02's table is the seed's (FP-START-03), as the
-    serializer writes it."""
+    its one-time wares are the seed's with the buy-once rule on (`buy_once`: Progressive Items,
+    Shop Items in the Item Pool or Shuffle Blue Potion), none otherwise, so a seed with none of
+    them sells every ware again as before fp-prog-01 was in every ROM; with start items or start
+    pieces, fp-start-02's table is the seed's (FP-START-03), as the serializer writes it."""
     from .start_items import start_table  # start_items reads this module's constants
     data = {OVERWORLD_START_Y: world.overworld.start_position_y, PROGRESSIVE_ITEMS_BYTE: int(progressive_items)}
-    data.update(enumerate(one_time_wares(world, one_time_places, bait_in_pool), start=ONE_TIME_WARES))
+    wares = one_time_wares(world, one_time_places, bait_in_pool) if buy_once else bytes(WARES_PER_CAVE)
+    data.update(enumerate(wares, start=ONE_TIME_WARES))
     if world.uses_start_table:
         data.update(enumerate(start_table(world.start_items, world.new_file_heart_containers,
                                           world.new_file_full_hearts, world.start_triforce_pieces,

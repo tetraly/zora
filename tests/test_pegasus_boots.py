@@ -390,6 +390,33 @@ def test_11_bait_survives_the_boots() -> None:
         assert replaced == (name == "control"), name           # PRG0 throws the boomerang over it
 
 
+# A stray boomerang (prompt 854): the states a race player's stray one fits (low bits 1: the unspun
+# top-left-to-bottom-right picture), the fresh slot it starts from, and how long it is given
+STRAY_STATES = (0x01, 0x05, 0x11, 0x41, 0x51)
+OBJ_ANIM_COUNTER = 0x3D0             # ObjAnimCounter
+STRAY_FRAMES = 3
+BAIT_FRAMES = 30
+
+
+@pytest.mark.parametrize("release", pairs())
+def test_a_stray_boomerang_state_is_cleared_and_bait_stays(release: str) -> None:
+    """With the boots, slot $0F holds only bait, so a state with bit 7 clear written into ObjState+$0F
+    ($BB) is cleared on its first update (the stray-boomerang hook) instead of flying from (0, 0) toward
+    Link, as it still does without them; thrown bait stays."""
+    for name, rom in pair(release).items():
+        for state in STRAY_STATES:
+            emu = standing(rom, 0, 1)
+            emu[OBJ_STATE + BAIT_SLOT] = state
+            emu[OBJ_X + BAIT_SLOT] = emu[OBJ_Y + BAIT_SLOT] = emu[OBJ_ANIM_COUNTER + BAIT_SLOT] = 0
+            emu.run(STRAY_FRAMES)
+            left = emu[OBJ_STATE + BAIT_SLOT]
+            assert (left == 0) == (name == "patched"), (release, name, hex(state), hex(left))
+        emu = standing(rom, 0, 1)
+        emu[OBJ_STATE + BAIT_SLOT], emu[OBJ_TIMER + BAIT_SLOT] = BAIT_STATE, 0xFF
+        emu.run(BAIT_FRAMES)
+        assert emu[OBJ_STATE + BAIT_SLOT] == BAIT_STATE, (release, name)
+
+
 @pytest.mark.parametrize("release", pairs())
 def test_12_the_icon(release: str) -> None:
     """The boot in the B box: L1 in the red palette (the designer's art, 2026-10-19), L2 in the

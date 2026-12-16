@@ -148,9 +148,10 @@ def test_the_page_listens_for_the_tab_going_behind() -> None:
 
 
 def test_only_new_seed_page_load_and_a_link_write_the_seed_box() -> None:
-    """Nothing in Generate can change the number: the box is written by randomSeed and a shared link alone,
-    and randomSeed runs only from New seed and at page load."""
-    assert len(re.findall(r'\$\("seed"\)\.value = ', PAGE_SCRIPT)) == 2
+    """Nothing in Generate can change the number: the box is written by randomSeed, a shared link and a
+    ?race= link's racetime room (applyRace) alone, and randomSeed runs only from New seed and at page load."""
+    assert len(re.findall(r'\$\("seed"\)\.value = ', PAGE_SCRIPT)) == 3
+    assert '$("seed").value = seed;' in page_function("applyRace")
     callers = [line for line in PAGE_SCRIPT.splitlines()
                if "randomSeed()" in line and "function randomSeed" not in line]
     assert callers == ['$("new-seed").addEventListener("click", () => { randomSeed(); onSeedChanged(); });',

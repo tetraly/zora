@@ -169,6 +169,17 @@ code = """
 """
 
 [[hook]]
+name = "stray-boomerang"
+offset = 0x1F4B5
+length = 2
+note = "UpdateBoomerangOrFood (bank 7 $F4A5): the player's slot $0F holds only bait (state $80 and up) once the boots replace the boomerang, so a state with bit 7 clear is stray and branches to the routine's own @Deactivate ($F4E2, JMP ResetObjState) instead of UpdateArrowOrBoomerang. A race player's take-any heart container came with a boomerang that started in the top-left corner, never spun and followed Link for seconds: a small state (most likely $01) written into $BB while its animation counter, position and the boots' charge byte held 0 (prompt 854; the writer is not found). PRG1 holds the same bytes here, unmoved."
+code = """
+BCC_OPCODE = $90
+DEACTIVATE_FROM_NEXT = $3B      ; @Deactivate at $F4E2, from $F4A7 after this branch
+    .BYTE BCC_OPCODE, DEACTIVATE_FROM_NEXT
+"""
+
+[[hook]]
 name = "goriya-palette"
 offset = 0x1F716
 length = 3

@@ -110,6 +110,29 @@ def test_publish_site_uses_the_step() -> None:
     assert 'sh scripts/gh_pages_commit.sh "$target" "$repo/$page" "$repo/$guide"' in publish_site
 
 
+def test_publish_site_warns_of_the_modified_label(tmp_path: Path) -> None:
+    """2.0.2 (2026-11-27): an uncommitted release/published.log made the regular page "modified". The warning runs
+    before the build and again after the gh-pages commit, and names the changed file; a clean checkout stays quiet."""
+    publish_site = (REPO / "scripts" / "publish_site.sh").read_text()
+    lines = publish_site.splitlines()
+    start = lines.index('unlabeled=$(git status --porcelain --untracked-files=no)')
+    end = lines.index("warn_modified", start)
+    assert end < next(n for n, line in enumerate(lines) if line.startswith("log=$(python3 scripts/build_site.py"))
+    assert lines[-1] == "warn_modified"
+    snippet = "set -eu\n" + "\n".join(lines[start:end + 1]) + "\n"
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "published.log").write_text("one\n")
+    for args in (["init", "-q"], ["add", "published.log"],
+                 ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "first"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    quiet = subprocess.run(["sh", "-c", snippet], cwd=repo, capture_output=True, text=True, check=True)
+    assert quiet.stderr == ""
+    (repo / "published.log").write_text("one\ntwo\n")
+    warned = subprocess.run(["sh", "-c", snippet], cwd=repo, capture_output=True, text=True, check=True)
+    assert "WARNING" in warned.stderr and '"modified"' in warned.stderr and "published.log" in warned.stderr
+
+
 # --- the test channel (docs/releasing.md "Channels"): gh-pages' test/ folder only --------------------
 
 ROOT = {"index.html": "regular page\n", "zora-2.0-beta-5.html": "regular page\n", "archipelago-guide.html": "guide\n",

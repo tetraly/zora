@@ -40,8 +40,8 @@ start = 0xBDC0
 size = 0xA0
 
 [[placement]]
-segment = "ZORA_F2_AP_ITEMS_B4"
-owner = "flags2:ap-items"
+segment = "ZORA_F2_INIT_OBJECT_FAR"
+owner = "flags2:init-object-far"
 banks = [4]
 start = 0xBC80
 size = 0xE0
@@ -66,3 +66,24 @@ owner = "flags2:ap-items"
 banks = [6]
 start = 0xADC0
 size = 0xA0
+
+[[placement]]
+segment = "ZORA_FP_AITEM_01"
+owner = "series:fp-aitem-01"
+banks = [6]
+start = 0xAF30
+size = 0x130
+
+[[placement]]
+segment = "ZORA_F2_FAR_CALL"
+owner = "flags2:init-object-far"
+banks = [6]
+start = 0xAEF0
+size = 0x40
+
+[[placement]]
+segment = "ZORA_F2_AP_ITEMS_BOMB_UPGRADE"
+owner = "flags2:ap-items"
+banks = [6]
+start = 0xAD60
+size = 0x10

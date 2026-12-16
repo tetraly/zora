@@ -23,7 +23,7 @@ from tests.mini6502 import CPU
 from tests.test_feature_patches import vanilla
 from zora.flags.presets import MVP_BASELINE_LEVEL_ENCODING_OFF
 from zora.generate.pipeline import generate_rom
-from zora.rom.base_rom import original_bytes, piece_length
+from zora.rom.base_rom import original_bytes, piece_bytes, piece_length
 from zora.rom.layout import ARMOS_ITEM_ADDRESS, ASM_NOTHING_CODE_PATCH_OFFSET, COAST_ITEM_ADDRESS, NES_HEADER_SIZE
 
 REPO = Path(__file__).resolve().parent.parent
@@ -220,18 +220,28 @@ def test_data_matches_a_fresh_build() -> None:
 
 def test_new_bytes_sit_in_the_planned_free_space_which_zora_output_leaves_blank() -> None:
     """Every patch byte outside the five hook sites lies in one of the four
-    planned ranges (bank 1 $BE40 and $BEE0, bank 5 $BA40, bank 4 $B900), and finished ZORA ROMs are $FF there (three seeds, and a
-    ROM with Randomize Magical Sword, the $0E "no item" code)."""
+    planned ranges (bank 1 $BE40 and $BEE0, bank 5 $BB00, bank 4 $B900) or in
+    fp-prog-01's in-place hook over bank 1's $FF block ($A4B0). Finished ZORA
+    ROMs (three seeds, and a ROM with Randomize Magical Sword, the $0E "no item"
+    code) hold fp-prog-01 there, which every ROM carries, its per-seed bytes
+    aside, and are $FF in fp-prog-02's ranges (the MVP baseline leaves
+    Progressive Items off)."""
     hook_bytes = {hook.offset + i for hook in HOOKS.values() for i in range(hook.length)}
-    spaces = [space.file_range() for space in build.FREE_SPACE.values()]
+    spaces = {name: space.file_range() for name, space in (build.FREE_SPACE | build.HOOK_SPACE).items()}
     for name, runs in data.PATCHES.items():
         for offset, piece in runs:
             for byte in range(offset, offset + piece_length(piece)):
-                assert byte in hook_bytes or any(byte in space for space in spaces), (name, hex(byte))
+                assert byte in hook_bytes or any(byte in space for space in spaces.values()), (name, hex(byte))
+    seed_bytes = {data.SYMBOLS["ZORA_B1_ProgressiveItems"], *range(data.SYMBOLS["ZORA_B1_OneTimeWares"],
+                                                                 data.SYMBOLS["ZORA_B1_OneTimeWares"] + 3)}
     roms = [finished(seed) for seed in SEEDS] + [finished(1, RANDOMIZE_MAGICAL_SWORD)]
     for rom in roms:
-        for space in spaces:
-            assert set(rom[space.start:space.stop]) == {0xFF}
+        for offset, piece in data.PATCHES["fp-prog-01"]:
+            after = piece_bytes(piece)
+            assert all(rom[offset + i] == after[i] for i in range(len(after)) if offset + i not in seed_bytes)
+        for name, space in spaces.items():
+            if "PROG_02" in name:
+                assert set(rom[space.start:space.stop]) == {0xFF}, name
 
 
 def test_finished_roms_hold_every_byte_the_patches_replace() -> None:
@@ -270,7 +280,10 @@ def test_each_hook_replaces_whole_instructions_with_a_jsr_and_nops() -> None:
     rom = patched()
     for name, hook in HOOKS.items():
         size = hook.length
-        assert zora[hook.offset:hook.offset + size] == original_bytes(hook.offset, size), name
+        # fp-prog-01 is in every finished ROM; fp-prog-02 only with Progressive Items, off in the baseline.
+        held = rom[hook.offset:hook.offset + size]
+        assert zora[hook.offset:hook.offset + size] == (held if hook.patch == "fp-prog-01"
+                                                        else original_bytes(hook.offset, size)), name
         assert rom[hook.offset] == JSR, name
         assert set(rom[hook.offset + 3:hook.offset + size]) <= {NOP}, name
         assert 0x8000 <= hook_target(rom, hook) < 0xC000, name              # in the hook's own bank
@@ -353,7 +366,7 @@ ZERO_PAGE_PATTERN = 0xC7
 @pytest.mark.parametrize("bank", [1, 4, 5])
 def test_resolve_progressive_at_sword_level_4_shows_the_top_and_uses_only_00_and_01(bank: int) -> None:
     """At sword level 4 every sword item resolves to the magical sword ($03) with the "at top"
-    flag set (a shop hides it; taking it changes nothing, since grade 3 is below 4), never the
+    flag set (a shop shows it free; taking it changes nothing, since grade 3 is below 4), never the
     bait ($04) one step back from $05. The routine writes no zero-page byte but [00] and [01]:
     bank 1's cave loop keeps the shop number in [02]."""
     rom = patched()
@@ -476,13 +489,18 @@ SHOP_BIT = {POTION_SHOP: 0x01, SHOP_A: 0x02, SHOP_D: 0x10}       # LevelMasks[sh
 
 
 def run_cave_init(rom: bytes, cave_type: int, wares: tuple[int, int, int], inventory: Inventory,
-                  bought: tuple[int, int, int] = (0, 0, 0), potion: int = 0) -> CPU:
+                  bought: tuple[int, int, int] = (0, 0, 0), potion: int = 0,
+                  items: dict[int, int] | None = None) -> CPU:
+    """Run the cave-flags hook's routine on `wares`, priced 10 + position, with the inventory,
+    the potion held and any other Items slots (`items`: slot -> value) set."""
     cpu = cpu_for(rom, 1, inventory)
     cpu[POTION] = potion
+    for slot, value in (items or {}).items():
+        cpu[ITEMS + slot] = value
     cpu[OBJ_TYPE + 1] = cave_type
     for ware, (item, flag_bits) in enumerate(zip(wares, (0x40, 0x80, 0xC0), strict=True)):
         cpu[CAVE_ITEM_IDS + ware] = flag_bits | item
-        cpu[CAVE_PRICES + ware] = 10 + ware
+        cpu[CAVE_PRICES + ware] = TEST_PRICES[ware]
         cpu[SHOP_BOUGHT_FLAGS + ware] = bought[ware]
     cpu.a = 0x6E
     cpu.x = 0x03                                           # InitCaveContinue leaves X = 3 after its loop
@@ -495,28 +513,102 @@ def ware_items(cpu: CPU) -> list[int]:
     return [cpu[CAVE_ITEM_IDS + ware] & 0x3F for ware in range(3)]
 
 
-def test_the_cave_hook_shows_each_ware_at_its_next_level() -> None:
-    """StoreCaveFlagsAndFixUpWares: CaveFlags is stored and returned in A,
-    X is kept, each ware's cave flags (top two bits) stay; a shop hides an
-    upgrade whose line is at the top level (no item, price 0), and so does a
-    cave that gives items away (tetraly/zora#13); other wares, and the
-    potion shop's potions for every potion held, are left as placed."""
-    rom = patched()
-    for line, level in ((graded, level) for graded in GRADED_LINES for level in range(len(graded.items) + 1)):
+TEST_PRICES = (10, 11, 12)                                  # run_cave_init's: 10 + position
+# Permanent items -> their Items slot: a second copy gives nothing (WareGivesNothing's table).
+PERMANENT_ITEMS = {0x05: 0x05, 0x0A: 0x03, 0x0B: 0x0D, 0x0C: 0x09, 0x0D: 0x0C, 0x10: 0x08, 0x11: 0x0A,
+                   0x14: 0x0E, 0x1C: 0x1F}       # recorder, bow, magic key, raft, ladder, wand, book, bracelet, shield
+# Owned, yet left out of the rule: the bait (used up), the Triforce of Power, the letter (taken
+# again it reads unused), a compass, a map and a Triforce piece (one per level).
+LEFT_OUT_ITEMS = {0x04: 0x06, 0x0E: 0x1B, 0x15: 0x0F, 0x16: 0x10, 0x17: 0x11, 0x1B: 0x1A}
+CONSUMABLES = (BOMBS, HEART_CONTAINER, BLUE_POTION, RED_POTION, 0x19, 0x22, 0x23)   # and a key, a heart, a fairy
+
+
+def ware_prices(cpu: CPU) -> list[int]:
+    return [cpu[CAVE_PRICES + ware] for ware in range(3)]
+
+
+def graded_cases(progressive_items: bool) -> Iterator[tuple[Line, int, int, int, bool]]:
+    """(line, item placed, level owned, item shown, the player can't gain from it): every item of
+    every graded line placed, at every level owned up to one past the top (the sword to 4). With
+    Progressive Items on the ware shows the next level and gives nothing at the top; off, it shows
+    as placed and gives nothing at or below the level owned."""
+    for line in GRADED_LINES:
+        top = len(line.items)
+        for grade, placed in enumerate(line.items, start=1):
+            for level in range((L4_SWORD_LEVEL if line is SWORD else top) + 1):
+                if progressive_items:
+                    yield line, placed, level, line.items[min(level, top - 1)], level >= top
+                else:
+                    yield line, placed, level, placed, grade <= level
+
+
+@pytest.mark.parametrize("progressive_items", [True, False], ids=["progressive", "plain"])
+def test_the_cave_hook_frees_a_graded_ware_the_player_cant_gain_from(progressive_items: bool) -> None:
+    """StoreCaveFlagsAndFixUpWares and WareGivesNothing, for every graded ware (Tetra's ruling,
+    2026-12-01): a ware the player can't gain from keeps its item and costs 0 (a blank price), in a
+    shop and in a cave that gives its item away alike; one they gain from keeps its price.
+    CaveFlags is stored and returned in A, X is kept, each ware's cave flags (top two bits) stay,
+    and the other wares are left as placed."""
+    rom = patched(progressive_items)
+    for line, placed, level, shown, free in graded_cases(progressive_items):
         inventory = Inventory(tuple(level if other == line else 0 for other in GRADED_LINES))
         for cave_type in (SHOP_A, WOOD_SWORD_CAVE):
-            cpu = run_cave_init(rom, cave_type, (line.items[0], BOMBS, CAVE_NO_ITEM), inventory)
-            top = level >= len(line.items)
-            if top:
-                assert ware_items(cpu) == [CAVE_NO_ITEM, BOMBS, CAVE_NO_ITEM] and cpu[CAVE_PRICES] == 0
-            else:
-                assert ware_items(cpu) == [line.items[min(level, len(line.items) - 1)], BOMBS, CAVE_NO_ITEM]
-                assert cpu[CAVE_PRICES] == 10
-            assert [cpu[CAVE_ITEM_IDS + ware] & 0xC0 for ware in range(3)] == [0x40, 0x80, 0xC0]
+            case = (progressive_items, line.name, hex(placed), level, hex(cave_type))
+            cpu = run_cave_init(rom, cave_type, (placed, BOMBS, CAVE_NO_ITEM), inventory)
+            assert ware_items(cpu) == [shown, BOMBS, CAVE_NO_ITEM], case
+            assert ware_prices(cpu) == [0 if free else TEST_PRICES[0], *TEST_PRICES[1:]], case
+            assert [cpu[CAVE_ITEM_IDS + ware] & 0xC0 for ware in range(3)] == [0x40, 0x80, 0xC0], case
+
+
+@pytest.mark.parametrize("progressive_items", [True, False], ids=["progressive", "plain"])
+def test_the_cave_hook_frees_a_boomerang_the_player_cant_gain_from(progressive_items: bool) -> None:
+    """The boomerangs: with Progressive Items on, either shows the next one and gives nothing once
+    the magical boomerang is held; off, the wooden one gives nothing with either held, the magical
+    one with the magical one held."""
+    rom = patched(progressive_items)
+    for placed, (wooden, magical) in product(BOOMERANGS, product((0, 1), repeat=2)):
+        inventory = Inventory(wooden_boomerang=wooden, magical_boomerang=magical)
+        if progressive_items:
+            shown, _, free = expected_resolve(placed, inventory)
+        else:
+            shown, free = placed, bool(magical or (wooden and placed == WOODEN_BOOMERANG))
+        cpu = run_cave_init(rom, SHOP_A, (placed, BOMBS, CAVE_NO_ITEM), inventory)
+        case = (progressive_items, hex(placed), wooden, magical)
+        assert ware_items(cpu)[0] == shown and ware_prices(cpu)[0] == (0 if free else TEST_PRICES[0]), case
+
+
+@pytest.mark.parametrize("progressive_items", [True, False], ids=["progressive", "plain"])
+def test_the_cave_hook_frees_a_permanent_item_the_player_owns(progressive_items: bool) -> None:
+    """The recorder, bow, magic key, raft, ladder, wand, book, power bracelet and magical shield,
+    read from the inventory when the cave opens: owned, the ware costs 0 and keeps its item; not
+    owned (or eaten, for the shield), it keeps its price. The bait, the letter, the Triforce of
+    Power, maps, compasses and Triforce pieces keep their price even when held, and so does every
+    consumable."""
+    rom = patched(progressive_items)
+    for item, slot in (PERMANENT_ITEMS | LEFT_OUT_ITEMS).items():
+        for owned in (0, 1, 2):
+            cpu_items = {slot: owned}
+            for cave_type in (SHOP_A, WOOD_SWORD_CAVE):
+                cpu = run_cave_init(rom, cave_type, (CAVE_NO_ITEM, item, BOMBS), Inventory(), items=cpu_items)
+                free = owned and item in PERMANENT_ITEMS
+                case = (progressive_items, hex(item), owned, hex(cave_type))
+                assert ware_items(cpu) == [CAVE_NO_ITEM, item, BOMBS], case
+                assert ware_prices(cpu) == [TEST_PRICES[0], 0 if free else TEST_PRICES[1], TEST_PRICES[2]], case
+    for item in CONSUMABLES:
+        held = {0x01: 0x08, 0x17: 0x05, 0x07: 0x02, 0x18: 0xFF}       # bombs, keys, a red potion, every heart container
+        cpu = run_cave_init(rom, SHOP_A, (item, CAVE_NO_ITEM, CAVE_NO_ITEM), Inventory(), items=held)
+        assert ware_items(cpu)[0] == item and ware_prices(cpu)[0] == TEST_PRICES[0], (progressive_items, hex(item))
+
+
+def test_the_potion_shop_keeps_its_potions() -> None:
+    """The red potion ($20) is never treated as an upgrade (ITEM_ID_LIMIT $1F): the potion shop
+    shows both potions as placed, at their prices, whatever potion is held."""
+    rom = patched()
     for potion in range(3):
         cpu = run_cave_init(rom, POTION_SHOP, (BLUE_POTION, RED_POTION, CAVE_NO_ITEM), Inventory(),
                             potion=potion)
         assert ware_items(cpu) == [BLUE_POTION, RED_POTION, CAVE_NO_ITEM], potion
+        assert ware_prices(cpu) == list(TEST_PRICES), potion
 
 
 def test_the_cave_hook_hides_wares_bought_in_this_shop_only() -> None:
@@ -540,7 +632,8 @@ def test_the_take_hook_marks_one_time_wares_bought() -> None:
     marks nothing; X is kept."""
     one_time = bytes([SHOP_BIT[SHOP_A], 0, SHOP_BIT[SHOP_D]])
     rom = build.write_seed_bytes(patched(), wares=one_time)
-    set_flag = word(finished(1), HOOKS["take ware"].offset + 1)    # PRG0's JSR SetRoomFlagUWItemState
+    called = original_bytes(HOOKS["take ware"].offset + 1, 2)      # PRG0's JSR SetRoomFlagUWItemState
+    set_flag = called[0] | called[1] << 8
     for cave_type, ware in product((SHOP_A, SHOP_D, POTION_SHOP, WOOD_SWORD_CAVE), range(3)):
         calls: list[int] = []
         cpu = cpu_for(rom, 1)

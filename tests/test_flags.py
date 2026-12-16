@@ -667,14 +667,9 @@ def test_fl_alt_values_are_produced(field_id: str, index: int) -> None:
 
 
 def test_fl_alt_random_hint_style_is_supported() -> None:
-    """A random index is a "?" (FL-DEP-04), supported only where every outcome is: C03's resolves to
-    every hint style but Random, all produced since the beta 8 export (HT-HINT-05). C20 has no
-    random index."""
-    (random_index,) = HINT_STYLE.random_choices
-    changed = mvp_baseline_settings().updated(options={HINT_STYLE.id: random_index},
-                                              toggles={ENCODE_LEVEL_DATA.id: ThreeState.OFF})
-    assert not unsupported_fields(changed)
-    assert {plan(encode(changed), seed).settings.option(HINT_STYLE) for seed in range(40)} == set(range(6))
+    """A random index is a "?" (FL-DEP-04), supported only where every outcome is. C03 has none since
+    Tutorial replaced Random (C03 = 6, every style produced); C20 has none either."""
+    assert not HINT_STYLE.random_choices
     assert not OPTIONS_BY_ID["C20"].random_choices
 
 

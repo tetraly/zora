@@ -2,7 +2,7 @@
 2026-10-08), in the emulator. With Add L4 Sword, InvSword can be 4: the line's first ID plus the
 level owned is then $05 (the recorder), and stepping back once would give the bait ($04). The
 routine steps back until the ID is in the line's slot, so at sword level 4 every path shows the
-magical sword ($03), a shop or a cave that gives it away hides its sword ware, and taking the
+magical sword ($03), a shop or a cave that gives it away shows it free, and taking the
 sword changes nothing (grade 3 is below 4). The regression: every line, below and at its top, on
 the room, coast and Armos paths (the caves and shops: tests/test_progressive_emulator.py)."""
 import pytest
@@ -17,7 +17,6 @@ from tests.test_progressive_emulator import (
     ITEM_ACTIVE,
     LINES,
     MAGICAL_SWORD,
-    NO_ITEM,
     RING,
     ROOM_ITEM_ID,
     SHOP_WARE,
@@ -64,25 +63,26 @@ def assert_sword_kept_at_level_4(game: Game, path: str) -> None:
 
 # --- sword level 4 ---------------------------------------------------------------------------
 
-def test_at_sword_level_4_the_wooden_sword_cave_hides_its_sword() -> None:
-    """As a shop does (tetraly/zora#13: a cave that gives its item away hides an upgrade at its
-    line's top, so stepping onto its place takes nothing)."""
+def test_at_sword_level_4_the_wooden_sword_cave_shows_the_magical_sword() -> None:
+    """As a shop does: at the line's top the cave shows its top level, the magical sword, which
+    can be taken and changes nothing (Tetra's ruling, 2026-12-01)."""
     game = fresh_game()()
     SWORD.set_level(game.emu, L4_SWORD_LEVEL)
     game.enter_cave(GIVEN_WARE[SWORD])
     position = GIVEN_POSITION.get(SWORD, 1)
-    assert game.wares()[position] == NO_ITEM
-    game.step_onto_ware(position)
-    assert not game.anything_taken()
+    assert game.wares()[position] == MAGICAL_SWORD
+    game.take_ware(position)
     assert_sword_kept_at_level_4(game, "cave")
 
 
-def test_at_sword_level_4_a_shop_hides_its_sword() -> None:
+def test_at_sword_level_4_a_shop_shows_the_magical_sword_free() -> None:
     game = fresh_game()()
     SWORD.set_level(game.emu, L4_SWORD_LEVEL)
     shop, position = SHOP_WARE[SWORD]
     game.enter_cave(shop)
-    assert (game.wares()[position], game.price(position)) == (NO_ITEM, 0)
+    assert (game.wares()[position], game.price(position)) == (MAGICAL_SWORD, 0)
+    game.take_ware(position)
+    assert_sword_kept_at_level_4(game, "shop")
 
 
 def test_at_sword_level_4_a_level_room_sword_shows_the_magical_sword() -> None:

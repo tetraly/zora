@@ -2,6 +2,7 @@
 *.nes
 *.csv
 !docs/flag-names.csv
+!archipelago/item_short_names.csv
 __pycache__/
 .mypy_cache/
 .pytest_cache/

@@ -53,13 +53,17 @@ PATCHES_BY_FLAG: dict[str, tuple[str, ...]] = {
     # Version 22 (zora_flags.ITEM_COUNTER_FIELDS): the HUD row under the rupees counts the area's places; the seed's
     # table and the chest tile are zora/rom/item_counter.py's.
     "item_counter": ("item-counter",),
-    # Version 24 (zora_flags.ITEM_LINE_FIELDS): the status bar's top row names each item Link takes; the texts are
-    # zora/rom/item_line.py's.
+    # Version 24 (zora_flags.ITEM_LINE_FIELDS; Show Item Pickups in HUD): the status bar's top row names each item Link
+    # takes; the texts are zora/rom/item_line.py's.
     "show_item_pickups": ("item-line",),
+    # Version 24 (zora_flags.RETRY_ONLY_FIELD, a switch): the Continue question skipped, Retry at once.
+    "retry_only": ("retry-only",),
 }
 # asm/flags2's patches every ROM gets, whatever the flags: auto-show-letter, Auto Show Letter's, a flag
-# up to 2.0 beta 6 (owner, 2026-10-17; zora_flags.RETIRED_FIELDS).
-ALWAYS_WRITTEN = ("auto-show-letter",)
+# up to 2.0 beta 6 (owner, 2026-10-17; zora_flags.RETIRED_FIELDS); init-object-far, InitObject's jump table moved
+# to bank 4 and the fixed bank's shared FarCall (docs/design/rom-space-plan.md section 5; ap-items moved the table
+# on its own ROMs up to 2.0.3, and its stubs use the block it frees).
+ALWAYS_WRITTEN = ("auto-show-letter", "init-object-far")
 # asm/flags2's patches no flag writes any more: l4-sword-take, which take-l4 replaces (asnb.md 3a).
 RETIRED_PATCHES = frozenset({"l4-sword-take"})
 # asm/flags2's patches only an Archipelago game's ROM gets (GameConfig.archipelago_rom): ring-color, the
@@ -141,16 +145,15 @@ FIVE_BIT_ROOM_ITEM_READ = bytes.fromhex("b97e6a291f")     # LDA LevelBlockAttrsE
 READ_ROOM_ITEM_6 = bytes.fromhex("b9fe6a0a0a597e6a2920597e6a60")
 JSR, AND_IMMEDIATE, ROOM_ITEM_MASK = 0x20, 0x29, 0x3F
 FIXED_BANK_FILE, FIXED_BANK_CPU = 0x1C010, 0xC000
-# ap-items' fixed-bank block ($FD82-$FE3F); the builder leaves out its bytes that equal the game's
+# ap-items' part of the fixed-bank block ($FD82-$FE35); the builder leaves out its bytes that equal the game's
 # (write_kept_bytes = false), so a search lays the patch over the original bytes
-FIXED_BLOCK_FILE, FIXED_BLOCK_SIZE = 0x1FD92, 190
+FIXED_BLOCK_FILE, FIXED_BLOCK_SIZE = 0x1FD92, 180
 
 
 def read_room_item_6_address() -> int:
     """ReadRoomItem6's CPU address in the fixed bank, from ap-items' own bytes."""
     image = bytearray(original_bytes(FIXED_BLOCK_FILE, FIXED_BLOCK_SIZE))
     for offset, piece in PATCHES["ap-items"]:
-        # a piece may start before the block: the builder joins InitObject's hook, just before it, to the block
         data = piece_bytes(piece)
         start, end = max(offset, FIXED_BLOCK_FILE), min(offset + len(data), FIXED_BLOCK_FILE + FIXED_BLOCK_SIZE)
         if start < end:

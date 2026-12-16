@@ -71,5 +71,14 @@ console.log(JSON.stringify({ tabs, during, other, after: marked() }));
 def test_the_page_marks_tabs_with_every_conflict_and_styles_the_mark_red() -> None:
     show = page_function("showZoraState")
     assert show.index("markConflictTabs([])") < show.index("if (!zora.ok) return;")    # a bad string clears it
-    assert "markConflictTabs(conflictTabs(zora.conflicts))" in show
+    assert "const conflicts = appliedConflicts(zora.conflicts);" in show
+    assert "markConflictTabs(conflictTabs(conflicts))" in show
     assert re.search(r"\.tab--conflict \{[^}]*var\(--error\)", PAGE_STYLE)
+
+
+def test_multiworld_mode_drops_the_conflicts_naming_a_left_out_setting() -> None:
+    """In multiworld mode a conflict that names a setting Archipelago leaves out (hiddenInMultiworld: Item Shuffle,
+    always Full there) is not shown: Anywhere beside the page's Item Shuffle None or Random is refused only in
+    single-player mode (zora_flags.level_items_anywhere_conflicts)."""
+    applied = page_function("appliedConflicts")
+    assert "conflicts.filter(" in applied and "hiddenInMultiworld(id)" in applied

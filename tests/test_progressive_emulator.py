@@ -1,6 +1,6 @@
 """The progressive-items patches of asm/progressive/ (docs/progressive-patches.md)
 in the emulator, through the plan's checklist: caves and shops at each level
-of each line, the bought bits after leaving and returning, re-buyable
+of each line (the top level free, with a blank price), the bought bits after leaving and returning, re-buyable
 consumables, a heart container sold once, room items under both "no item"
 codes, the coast and Armos items, the potion shop's red potion, the off
 byte, and the three RAM cases of PI-CODE-07 (new file, Continue,
@@ -338,10 +338,11 @@ def shown_level(line: Line, level: int) -> int:
 
 def test_caves_and_shops_show_and_give_each_level_of_each_line() -> None:
     """For each line and each level the player may hold: a shop shows the
-    line's next level and sells it (the inventory goes up one level), and
-    hides the ware at the top level; a cave that gives the item away shows
-    the next level, and hides the ware at the top level too, so stepping
-    onto its place takes nothing (tetraly/zora#13)."""
+    line's next level and sells it (the inventory goes up one level); at the
+    top level it shows the top level free, with a blank price, and taking it
+    changes neither the inventory nor the rupees. A cave that gives the item
+    away shows the next level, or the top level, which can be taken and
+    changes nothing (Tetra's ruling, 2026-12-01)."""
     new = fresh_game()
     for line in LINES:
         shop, position = SHOP_WARE[line]
@@ -351,35 +352,34 @@ def test_caves_and_shops_show_and_give_each_level_of_each_line() -> None:
             game = new()
             line.set_level(game.emu, level)
             game.enter_cave(shop)
+            assert game.wares()[position] == shown_level(line, level), (line.name, level)
+            assert game.price(position) == (0 if top else TEST_PRICE), (line.name, level)
+            rupees = game.emu[INV_RUPEES]
+            game.take_ware(position)
+            assert line.level(game.emu) == (level if top else level + 1), (line.name, level)
             if top:
-                assert game.wares()[position] == NO_ITEM and game.price(position) == 0, (line.name, level)
-            else:
-                assert game.wares()[position] == shown_level(line, level), (line.name, level)
-                assert game.price(position) == TEST_PRICE
-                game.take_ware(position)
-                assert line.level(game.emu) == level + 1, (line.name, level)
+                assert game.emu[INV_RUPEES] == rupees, (line.name, "free")
             game = new()
             line.set_level(game.emu, level)
             game.enter_cave(GIVEN_WARE[line])
+            assert game.wares()[given] == shown_level(line, level), (line.name, level, "given")
             if top:
-                assert game.wares()[given] == NO_ITEM, (line.name, level, "given")
-                game.step_onto_ware(given)
-                assert not game.anything_taken() and line.level(game.emu) == level, (line.name, "given")
-            else:
-                assert game.wares()[given] == shown_level(line, level), (line.name, level, "given")
+                game.take_ware(given)
+                assert line.level(game.emu) == level, (line.name, "given")
 
 
-def test_a_red_candle_holder_keeps_the_wood_sword_caves_take() -> None:
-    """tetraly/zora#13: with Extra Candles (B09, on in the MVP baseline) the wooden-sword cave's
-    ware 0 is the blue candle. At the red candle it is hidden, and the cave's sword is still taken."""
+def test_a_red_candle_holder_may_take_the_wood_sword_caves_candle_and_end_the_cave() -> None:
+    """With Extra Candles (B09, on in the MVP baseline) the wooden-sword cave's ware 0 is the blue
+    candle. At the red candle it shows the red candle, free; taking it ends the cave, so the sword
+    beside it is gone: the player's choice (Tetra's ruling of 2026-12-01, which reopens
+    tetraly/zora#13 on purpose)."""
     game = fresh_game()()
     CANDLE.set_level(game.emu, len(CANDLE.items))
     game.enter_cave(Destination.WOOD_SWORD_CAVE)
-    assert game.wares()[:2] == [NO_ITEM, SWORD.items[0]]
-    game.step_onto_ware(0)
-    assert not game.anything_taken()
-    game.take_ware(1)
-    assert SWORD.level(game.emu) == 1 and CANDLE.level(game.emu) == len(CANDLE.items)
+    assert game.wares()[:2] == [RED_CANDLE, SWORD.items[0]]
+    game.take_ware(0)
+    game.step_onto_ware(1)
+    assert SWORD.level(game.emu) == 0 and CANDLE.level(game.emu) == len(CANDLE.items)
 
 
 def test_a_bought_ware_stays_hidden_after_leaving_and_returning() -> None:
@@ -458,11 +458,12 @@ def test_the_potion_shop_keeps_its_potions() -> None:
 def test_the_off_byte_keeps_only_buy_once() -> None:
     """With ZORA_B1_ProgressiveItems = 0 (and fp-prog-02 left out) wares
     and room items show and give the item placed, while a one-time ware is
-    still sold once."""
+    still sold once. A ware at or below the level owned (here the wooden
+    sword with the wooden sword) is free, with a blank price."""
     game = fresh_game(progressive_items=False)()
     SWORD.set_level(game.emu, 1)
     game.enter_cave(SHOP_WARE[SWORD][0])
-    assert game.wares()[0] == WOODEN_SWORD
+    assert game.wares()[0] == WOODEN_SWORD and game.price(0) == 0
     game.take_ware(0)
     assert SWORD.level(game.emu) == 1
     game.leave_cave()

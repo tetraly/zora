@@ -2,7 +2,8 @@
 29 bytes of IsrNmi from 0x1E4D1 into bank 6, and those bytes hold the digit's hook (asm/flags2/ap-items,
 JSR TransferTileBufAndDigit). Copied from the player's ROM, they went back to the game's JSR TransferCurTileBuf:
 the digit's sprite was drawn, but its glyph was never written, so no Triforce piece, map or compass showed its
-number. lozft now moves the finished ROM's bytes (zora/rom/music/lozft.py moved_piece_bytes).
+number. lozft now moves the finished ROM's bytes (zora/rom/music/lozft.py moved_piece_bytes), and since
+2.0.3 only those: its other runs of the game's bytes are its own code, the player's ROM's.
 
 The seed is the one reported: single player, Add Triforces and Add Maps/Compasses to the Item Pool on, the Item
 Counter on, on PRG0 and PRG1."""
@@ -22,7 +23,7 @@ from zora.generate.solo_assignment import solo_assignment
 from zora.model.enums import Item
 from zora.model.level_items import level_of
 from zora.rom.base_rom import Original, as_player_rom, player_rom_of, using_player_rom
-from zora.rom.music.lozft import with_lozft_from_source
+from zora.rom.music.lozft import MOVED_CODE, with_lozft_from_source
 from zora.rom.music.lozft_patch_data import PATCHES
 from zora.rom.player_settings import Music, PlayerSettings
 from zora.rom.revision import in_prg0_layout
@@ -32,6 +33,7 @@ Z1R_FLAGS = "oIbnPfPb01Hll3CyNpAHO63H9tZw5aOkkiU8a"
 ZORA_FLAGS = "23.9UTKssCWMDGkC"
 ROOMS = 3                                   # level-item rooms checked
 DIGIT_HOOK = 0x1E4D1                        # IsrNmi's JSR TransferCurTileBuf, the ap-items hook
+A_ITEM_HOOK_RUN = 0x1E7F6                   # in fp-aitem-01's DrawStatusBarSword hook; lozft's $FFA4 matches it
 REVISIONS = {"prg0": "PRG0", "prg1": "PRG1"}
 
 
@@ -78,7 +80,9 @@ def test_the_digits_show_on_a_music_rom(revision: str) -> None:
 @needs_encoder                              # the reported seed encodes its levels
 @pytest.mark.parametrize("revision", REVISIONS)
 def test_no_moved_piece_drops_a_zora_change(revision: str) -> None:
-    """Every piece of the game's code lozft moves lands as the finished ROM holds it, the digit's hook among them."""
+    """Every piece of the game's code lozft moves (MOVED_CODE) lands as the finished ROM holds it, the digit's
+    hook among them; every other run of the game's bytes, lozft's own code, as the player's ROM holds it, the
+    A button item's hook under lozft's bank switch among them (2.0.3)."""
     rom, base, _ = finished(revision)
     out = with_lozft_from_source(rom, base)
     player = player_rom_of(base)
@@ -88,10 +92,13 @@ def test_no_moved_piece_drops_a_zora_change(revision: str) -> None:
         if not isinstance(piece, Original):
             continue
         source = rom[piece.source:piece.source + piece.length]
-        assert out[target:target + piece.length] == source, f"{piece.source:#07x} moved to {target:#07x}"
-        if source != original[piece.source:piece.source + piece.length]:
+        game = original[piece.source:piece.source + piece.length]
+        expected = source if target in MOVED_CODE else game
+        assert out[target:target + piece.length] == expected, f"{piece.source:#07x} moved to {target:#07x}"
+        if source != game:
             changed.append(piece.source)
     assert DIGIT_HOOK in changed            # the finished ROM's change there is what this guards
+    assert A_ITEM_HOOK_RUN in changed       # and the A button item's, which stays the game's
 
 
 DYNAMIC_TILE_BUFFER = 0x302                 # DynTileBuf: the game's transfer records, ended by a byte >= $80

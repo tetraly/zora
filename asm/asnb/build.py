@@ -43,6 +43,8 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 ASNB_DIR = REPO / "asm" / "asnb"
+# Its patches' entries in asm/address_references.json (scripts/asm_patches.py address_references).
+REFERENCES_PREFIX = "ASNB "
 OUTPUT = ASNB_DIR / "asnb_data.py"
 # `edit` writes the sources with a patch applied here, to read; builds use scratch folders.
 EDIT_TREE = REPO / "temp" / "asm-asnb" / "edit"
@@ -159,6 +161,7 @@ def build_all() -> Build:
     for name in PATCHES:
         tree = base.copy(tool.scratch(f"asm-asnb-{name}"))
         patched = bytes(tree.apply(load_patch(name)))
+        tool.BUILT_REFERENCES[f"{REFERENCES_PREFIX}{name}"] = tree.references(zora)
         check_segments(name, zora, patched, tree.src)
         writes[name] = tool.patch_pieces(zora, patched, original)
         for label, address in labels(tree).items():
@@ -375,12 +378,15 @@ def main() -> int:
     build = build_all()
     report(build)
     text = render(build)
+    references = tool.built_references(REFERENCES_PREFIX)
     if args.command == "build":
         OUTPUT.write_text(text)
-        print(f"wrote {OUTPUT.relative_to(REPO)}")
+        tool.write_references(REFERENCES_PREFIX, references)
+        print(f"wrote {OUTPUT.relative_to(REPO)} and its entries of {tool.REFERENCES_FILE.relative_to(REPO)}")
         return 0
-    if not OUTPUT.exists() or OUTPUT.read_text() != text:
-        print(f"{OUTPUT.relative_to(REPO)} is out of date: run `asm/asnb/build.py build`")
+    if not OUTPUT.exists() or OUTPUT.read_text() != text or not tool.references_current(REFERENCES_PREFIX, references):
+        print(f"{OUTPUT.relative_to(REPO)} or {tool.REFERENCES_FILE.relative_to(REPO)} is out of date: "
+              "run `asm/asnb/build.py build`")
         return 1
     print("up to date")
     return 0

@@ -1,0 +1,58 @@
+# ZORA's fixed-bank block, on every ROM (owner_patches.ALWAYS_WRITTEN; docs/design/rom-space-plan.md section 5):
+# InitObject's jump table moves from the fixed bank to bank 4, freeing its 190 bytes ($FD82-$FE3F), and the
+# block's last 10 bytes hold FarCall, the shared far-call stub. ap-items (Archipelago and per-level ROMs) uses the
+# block's first 180 bytes; on every other ROM they are free (docs/rom-map.md). The table is the game's own
+# data, read from the player's ROM ([[moved]]), never stored. Up to 2.0.3 ap-items moved the table itself, on its
+# ROMs only. asm/README.md and asm/flags2/build.py describe this file.
+#
+# FarCall: LDA #number / JSR FarCall from any bank runs routine `number` of FarDispatch's table in bank 6
+# (bank_06.s says what a far routine must do). The table is empty: a feature that uses the stub adds its routine
+# to this patch's bank 6 segment and its table. That costs the caller 5 bytes in its own bank, and the fixed bank
+# nothing, where each feature's own stub took 10 to 23 bytes there.
+
+[[segment]]
+name = "ZORA_F2_INIT_OBJECT_FAR"
+bank = 4
+size = 0xE0                 # InitObjectFar and its table (193 bytes); room to grow
+
+[[segment]]
+name = "ZORA_F2_FAR_CALL"
+bank = 6
+size = 0x40                 # FarDispatch (17 bytes) and 16 routine slots (32)
+
+[imports]
+bank_07 = ["InitObjectFar", "FarDispatch"]
+
+[exports]
+bank_04 = ["InitObjectFar"]
+bank_06 = ["FarDispatch"]
+
+[[moved]]
+file = "init-object-table.bin"
+source = 0x1FD92
+length = 190
+note = "InitObject_JumpTable, 95 entries, from the fixed bank to InitObjectFar in bank 4."
+
+[[hook]]
+name = "init-object-far"
+offset = 0x1FD8F
+length = 3
+note = "InitObject's JSR TableJump (bank 4 is mapped on every path to it) becomes a JMP to InitObjectFar, which runs the same TableJump on the moved table."
+code = """
+    JMP InitObjectFar
+"""
+
+[[hook]]
+name = "far-call"
+offset = 0x1FE46
+length = 10
+note = "The block's last 10 bytes ($FE36-$FE3F): FarCall, the shared far-call stub. A: the far routine's number; X and Y pass through."
+code = """
+FAR_CALL_BANK = 6
+FarCall:
+    PHA
+    LDA #FAR_CALL_BANK
+    JSR SwitchBank
+    PLA
+    JMP FarDispatch
+"""

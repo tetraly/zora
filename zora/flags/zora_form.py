@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from .fields import OPTIONS_BY_ID, THREE_STATE_LABELS, TOGGLES_BY_ID, Settings, ThreeState
+from .fields import THREE_STATE_LABELS, TOGGLES_BY_ID, Settings, ThreeState
 from .zora_flags import (
     BOMB_UPGRADES_FIELD,
     DETAILED_SPOILER_LOG_FIELD,
@@ -21,8 +21,8 @@ from .zora_flags import (
     ITEM_COUNTER_FIELD,
     ITEM_LINE_FIELD,
     ITEM_SHUFFLE_NO_VANILLA_FIELD,
-    LEVEL_ITEM_SHUFFLE_FIELDS,
     MAP_COMPASS_SHUFFLE_FIELD,
+    RETRY_ONLY_FIELD,
     SWORDLISH_HIGHEST_FIELD,
     SWORDLISH_LOWEST_FIELD,
     SWORDLISH_PIECES,
@@ -187,7 +187,7 @@ FIELDS: tuple[dict[str, Any], ...] = (
           "piece's spot; its map's and compass's spots only with Map & Compass Shuffle: Anywhere. On the "
           "overworld, the caves, the Armos and coast items and the shop wares in the item shuffle. Totals over "
           "9 show in hexadecimal (A = 10). Idea by Ultralavos.")),
-        (ITEM_LINE_FIELD, "Show Item Pickups",
+        (ITEM_LINE_FIELD, "Show Item Pickups in HUD",
          ("The HUD's empty top row shows GOT and the item's name for about 6 seconds each time you take an "
           "item, rupees, hearts, fairies and clocks aside; bombs, keys, maps and compasses show for half as long. "
           "With Add L4 Sword, the level-4 sword reads GOT L4 SWORD. Not offered in Archipelago, whose client "
@@ -313,6 +313,15 @@ WIZZROBE_HAND_ROW = {
              "dungeon group (never the overworld's) with the Wallmasters. Not with Oops All Enemies: "
              "Wizzrobes. Idea by Ultralavos.")}
 FIELDS = (*FIELDS, WIZZROBE_HAND_ROW)
+# Also version 24: Retry Only (Tetra's ruling, 2026-11-29), Off / On, on the Advanced tab after Wizzrobes Shoot
+# Wallmasters: a ZORA field carried by the ZORA string. Never offered in Archipelago (zora/archipelago.py
+# ZORA_FORCED_OFF), so the page's Multiworld mode leaves it out.
+RETRY_ONLY_ROW = {
+    "name": RETRY_ONLY_FIELD, "kind": "toggle", "label": "Retry Only",
+    "flagTab": "Advanced", "flagColumn": 1,
+    "help": ("After you die, the game skips the Continue, Save or Retry question and retries without saving. The "
+             "death-warp buttons do the same.")}
+FIELDS = (*FIELDS, RETRY_ONLY_ROW)
 # Version 23: Triforce Shuffle and Map & Compass Shuffle (docs/design/archipelago-items.md pieces 6 and 7), Off /
 # Between levels / Anywhere, in single-player and in Multiworld games. The value names and descriptions are the
 # owner's (2026-11-25). Listed in the page's order; Anywhere's digit is 1 (LevelItemShuffle). "multiworldDefault":
@@ -323,9 +332,14 @@ LEVEL_ITEM_SHUFFLE_LABELS = {LevelItemShuffle.OFF: "Off", LevelItemShuffle.BETWE
                              LevelItemShuffle.ANYWHERE: "Anywhere"}
 
 
+# Anywhere needs an Item Shuffle with a pool (Tetra's ruling, 2026-11-30; zora_flags.level_items_anywhere_conflicts)
+ANYWHERE_NEEDS_ITEM_SHUFFLE = ("Anywhere needs Item Shuffle other than None or Random: Random (No Vanilla), Item Only, "
+                               "Intra-Dungeon or Full.")
+
+
 def _level_item_shuffle_help(off: str, between: str, anywhere: str) -> str:
     return " ".join((f"Off: {off}", f"Between levels: {between}", f"Anywhere: {anywhere}",
-                     "No effect with Item Shuffle: None."))
+                     ANYWHERE_NEEDS_ITEM_SHUFFLE))
 
 
 LEVEL_ITEM_POOL_ROWS = (
@@ -412,13 +426,6 @@ RECORDER_WARPING_UNAVAILABLE = ("Recorder Warping does nothing until both Record
                                 "to New Dungeons are on.")
 
 
-# The level items' pool switches act under every Item Shuffle but None (docs/design/archipelago-items.md piece 7,
-# decision 21). Not a conflict: Item Shuffle: Random may draw None in a seed whose switches are On.
-ITEM_SHUFFLE_FIELD = OPTIONS_BY_ID["C06"]
-ITEM_SHUFFLE_NONE = 0
-LEVEL_ITEM_POOL_UNAVAILABLE = "No effect: Item Shuffle is None."
-
-
 def unavailable_fields(z1r: Settings | None) -> list[dict[str, str]]:
     """The ZORA settings that do nothing under these Z1R settings, each with its note."""
     if z1r is None:
@@ -426,8 +433,6 @@ def unavailable_fields(z1r: Settings | None) -> list[dict[str, str]]:
     found = []
     if not all(z1r.toggle(toggle) is ThreeState.ON for toggle in RECORDER_WARPING_NEEDS):
         found.append({"field": "recorder_warping", "message": RECORDER_WARPING_UNAVAILABLE})
-    if z1r.option(ITEM_SHUFFLE_FIELD) == ITEM_SHUFFLE_NONE:
-        found += [{"field": name, "message": LEVEL_ITEM_POOL_UNAVAILABLE} for name in LEVEL_ITEM_SHUFFLE_FIELDS]
     return found
 
 

@@ -93,7 +93,7 @@ def test_presets_json_holds_every_preset_with_a_zora_string_then_the_z1r_ones() 
         (p.name, [p.key], [(p.flags, p.zora, True)])
         for p in [*(p for p in PRESET_LIST if p.zora), *(p for p in PRESET_LIST if not p.zora and not p.hidden)]]
     assert {f["shortcuts"][0] for f in snapshot["flagsets"]} >= {"asnb", "zte1", "zte2", "zte3", "zte4", "zte5",
-                                                                  "consternationplus"}
+                                                                  "consternationplus", "lahoradezora"}
     assert "_" not in PRESETS_FILE.read_text(encoding="utf-8")       # ! is canonical, never _
 
 
@@ -150,9 +150,10 @@ def test_the_zora_contracts_invalid_files_fail(case: dict[str, Any]) -> None:
     assert API.validate_presets(case["snapshot"], reserved) != []
 
 
-# Revision 2 (2026-11-21): the seven ZORA presets as revision 1 had them, then ten of a Z1R string alone, in this
-# order, each with zora "". Written out so a change to the canonical list cannot move the bot's file unseen.
-REVISION_2_FLAGSETS = [
+# Revision 3 (2026-12-15): revision 2's (2026-11-21) seven ZORA presets as revision 1 had them, then La Hora De ZORA,
+# then ten of a Z1R string alone, in this order, each with zora "". Written out so a change to the canonical list
+# cannot move the bot's file unseen.
+REVISION_3_FLAGSETS = [
     ("asnb", "8hq4BeR1JXo7yjOOHjbxryVQW!UJ3A", "4.T9Jvg"),
     ("zte1", "143oNtDD4PAvB!U8nSk4yS8L09lgT10vRVe7sx", "10.J2EGOED"),
     ("zte2", "143oNtDD4PAvB!U8nSk4yS8L09lgT10vRVe7sx", "10.J2EkcYg"),
@@ -160,6 +161,7 @@ REVISION_2_FLAGSETS = [
     ("zte4", "143oNtDD4PAvB!U8nSk4mxFW0br2w5YUspe7sx", "10.JpaUYAv"),
     ("zte5", "143oNtDD4PAvB!U8nSk4mxFW0br2w5YUspe7sx", "13.7Zg4ZxiL"),
     ("consternationplus", "oIbnPfPb01Hll3D29Bc2!etrojQOSjJQZUULH", "18.1DzN7gO9LZ4p"),
+    ("lahoradezora", "oIcvPD4avxVX6Dp2A3GR3TKC3ncf2PZFmNSTB", "24.cP!!Rg3Y5kUV!"),
     ("consternation", "oIbnPfPb01Hll3D29Bc2!etrojQOSjJQZUJ3A", ""),
     ("remastered", "oIbnPfPb01Hll3D295IGDxxjR4UwfEok8P4MD", ""),
     ("hopla", "oIbnRjuMUKqwdnOXzOMO7PuDtwAvU3boJnaXW", ""),
@@ -173,10 +175,10 @@ REVISION_2_FLAGSETS = [
 ]
 
 
-def test_presets_json_has_the_seventeen_flagsets_of_revision_2() -> None:
+def test_presets_json_has_the_eighteen_flagsets_of_revision_3() -> None:
     snapshot = json.loads(PRESETS_FILE.read_text(encoding="utf-8"))
-    assert snapshot["schemaVersion"] == 1 and snapshot["revision"] >= 2
-    assert len(snapshot["flagsets"]) == 17
+    assert snapshot["schemaVersion"] == 1 and snapshot["revision"] >= 3
+    assert len(snapshot["flagsets"]) == 18
     assert [(f["shortcuts"], [(s["flags"], s["zora"], s["isLatest"]) for s in f["strings"]], f["description"])
             for f in snapshot["flagsets"]] == [
-        ([shortcut], [(flags, zora, True)], None) for shortcut, flags, zora in REVISION_2_FLAGSETS]
+        ([shortcut], [(flags, zora, True)], None) for shortcut, flags, zora in REVISION_3_FLAGSETS]

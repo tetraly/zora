@@ -205,6 +205,9 @@ TRANSFER_BUF_ADDRS_SELECT_SWAP = 0x1A040
 WRITABLE_CHANGED = (
     (BOSS_SET_EXPANSION_SPRITES_ADDRESS, BOSS_SET_EXPANSION_SPRITES_ADDRESS + BOSS_SET_EXPANSION_SPRITES_SIZE),
     (TRANSFER_BUF_ADDRS_SELECT_SWAP, TRANSFER_BUF_ADDRS_SELECT_SWAP + 2),
+    # fp-aitem-01's a-button hook replaces Link_HandleInput's `JSR Link_FilterInput` (its operand moves)
+    # and the sword block's `JSR WieldSword` (whose operand moves; the hook turns it into NOPs).
+    (0x172AF, 0x172B0), (0x172BF, 0x172C1),
 )
 
 # Operands and pointers ZORA writes outside the moved code and data that point into it, each
@@ -226,8 +229,53 @@ MUSIC_OFF_AUDIO_CALL = 0x02228       # the JSR's operand in Music: Off's routine
 PEGASUS_BOOTS_SPEED_CALL = 0x17377
 SLOW_SPEED_BOOTS_CALL = 0x17D11
 RUPEE_SPEED_BOOTS_CALL = 0x1791B
+# - fp-aitem-01's `JSR Link_FilterInput` in Link_HandleInput (bank 5's moved code, $8D8C on PRG0) and its
+#   table of bank 5's Wield routines minus 1 (in bank 6, so each is a pointer into another bank; the six
+#   entries that point into the moved code are listed in A_ITEM_WIELD_TABLE_SITES).
+A_ITEM_FILTER_INPUT_CALL = 0x172B7
+A_ITEM_WIELD_TABLE_SITES = {0x1B05B + 2 * entry: entry for entry in (0, 2, 3, 6, 7, 8)}   # bank 5 routines, minus 1
+CROSS_BANK_POINTERS = dict.fromkeys(A_ITEM_WIELD_TABLE_SITES, (5, 1))    # site: (bank pointed into, bias)
+# - Retry Only's `JMP @HandleActivated` (asm/flags2/retry-only/; the ZORA flag retry_only), in the first of bank 5's
+#   moves (UpdateMode8ContinueQuestion_Full's start, +3), pointing into the second ($8B5D; $8B67 on PRG1).
+RETRY_ONLY_JUMP = 0x14B09
 MOVED_POINTERS = (MUSIC_OFF_AUDIO_CALL, TRANSFER_BUF_ADDRS_SELECT_SWAP, PEGASUS_BOOTS_SPEED_CALL, SLOW_SPEED_BOOTS_CALL,
-                  RUPEE_SPEED_BOOTS_CALL)
+                  RUPEE_SPEED_BOOTS_CALL, A_ITEM_FILTER_INPUT_CALL, RETRY_ONLY_JUMP, *CROSS_BANK_POINTERS)
+
+
+@dataclass(frozen=True)
+class SplitPointer:
+    """An address into moved code that a patch loads as two immediates (`LDA #>address` / `LDY #<address`)
+    rather than as a word: the file offsets of the two operands, the bank the address points into and its
+    bias (1 for an address minus 1, returned into by RTS). Neither operand is in moved code itself."""
+    high: int
+    low: int
+    bank: int
+    bias: int
+
+    def read(self, image: bytes | bytearray) -> int:
+        return image[self.high] << 8 | image[self.low]
+
+    def write(self, image: bytearray, address: int) -> None:
+        image[self.high], image[self.low] = address >> 8, address & 0xFF
+
+    def move(self, address: int) -> Move | None:
+        """The move holding the routine `address` points at, in PRG0's layout (None: not moved)."""
+        return move_of(cpu_to_file(self.bank, address + self.bias)) if address >= SWITCHABLE_BANK_CPU else None
+
+    def moved_back(self, address: int) -> int:
+        """`address` as PRG1 holds it, back in PRG0's layout."""
+        if address < SWITCHABLE_BANK_CPU:
+            return address
+        routine = cpu_to_file(self.bank, address + self.bias)
+        found = next((move for move in PRG1_MOVES if move.start + move.shift <= routine < move.end + move.shift), None)
+        return address - found.shift if found else address
+
+
+# - fp-aitem-01's AItemInput, with the sword on A: `LDA #>(WieldSword-1)` / `LDY #<(WieldSword-1)` (bank 6), the
+#   return into bank 5's WieldSword ($8E00 on PRG0, $8E0A on PRG1). Unmoved, a PRG1 ROM's sword never swung (2.0.3).
+#   tests/test_revision.py scans every patch for other pairs of immediates.
+A_ITEM_WIELD_SWORD = SplitPointer(high=0x1B018, low=0x1B01A, bank=5, bias=1)
+SPLIT_POINTERS = (A_ITEM_WIELD_SWORD,)
 
 # The title screen (GameTitleTransferBuf; FP-TITLE-01's rows): PRG1 draws its "TM" glyph
 # (tile $30) beside the logo, at row 8, column 23. ZORA's rows and its boss tiles in tile $30
@@ -252,6 +300,13 @@ def cpu_to_file(bank: int, cpu: int) -> int:
     if cpu >= FIXED_BANK_CPU:
         return NES_HEADER_SIZE + FIXED_BANK * BANK_SIZE + cpu - FIXED_BANK_CPU
     return NES_HEADER_SIZE + bank * BANK_SIZE + cpu - SWITCHABLE_BANK_CPU
+
+
+def pointer_move(site: int, target: int) -> Move | None:
+    """The move that the pointer at `site`, holding CPU address `target`, points into (None: not moved).
+    A pointer listed in CROSS_BANK_POINTERS points into another bank, and may hold the address minus 1."""
+    bank, bias = CROSS_BANK_POINTERS.get(site, (bank_of(site), 0))
+    return move_of(cpu_to_file(bank, target + bias)) if target >= SWITCHABLE_BANK_CPU else None
 
 
 def move_of(offset: int) -> Move | None:
@@ -294,8 +349,8 @@ def layout_of(rom: bytes) -> Revision | None:
 
 def moved_to_prg0_layout(data: bytes) -> bytes:
     """A headered ROM in PRG1's layout with its moved code and data back at PRG0's offsets, and
-    the pointers of MOVED_POINTERS pointing at them there (so an Original of one reads as PRG0's
-    and back_to_revision moves it on again). PRG1's other changes stay where they are."""
+    the pointers of MOVED_POINTERS and SPLIT_POINTERS pointing at them there (so an Original of one reads as
+    PRG0's and back_to_revision moves it on again). PRG1's other changes stay where they are."""
     image = bytearray(data)
     for move in PRG1_MOVES:
         image[move.start:move.end] = data[move.start + move.shift:move.end + move.shift]
@@ -303,11 +358,14 @@ def moved_to_prg0_layout(data: bytes) -> bytes:
         target = image[site] | image[site + 1] << 8
         if target < SWITCHABLE_BANK_CPU:
             continue
+        bank, bias = CROSS_BANK_POINTERS.get(site, (bank_of(site), 0))     # the A item's table points into bank 5
         moved = next((move for move in PRG1_MOVES
-                      if move.start + move.shift <= cpu_to_file(bank_of(site), target) < move.end + move.shift), None)
+                      if move.start + move.shift <= cpu_to_file(bank, target + bias) < move.end + move.shift), None)
         if moved is not None:
             target -= moved.shift
             image[site], image[site + 1] = target & 0xFF, target >> 8
+    for pointer in SPLIT_POINTERS:
+        pointer.write(image, pointer.moved_back(pointer.read(image)))
     return bytes(image)
 
 
@@ -368,10 +426,16 @@ def back_to_revision(data: bytes, revision: Revision, before: bytes, after: byte
     for site in MOVED_POINTERS:
         if written & {site, site + 1}:
             target = after[site] | after[site + 1] << 8
-            move = move_of(cpu_to_file(bank_of(site), target)) if target >= SWITCHABLE_BANK_CPU else None
+            move = pointer_move(site, target)
             if move is not None:
                 target += move.shift
                 out[prg1_offset(site)], out[prg1_offset(site) + 1] = target & 0xFF, target >> 8
+    for pointer in SPLIT_POINTERS:
+        if written & {pointer.high, pointer.low}:
+            address = pointer.read(after)
+            move = pointer.move(address)
+            if move is not None:
+                pointer.write(out, address + move.shift)
     title_changed = any(written & set(range(start, start + length)) for start, length in TITLE_ROWS)
     if title_changed or written & set(range(TRADEMARK_TILE, TRADEMARK_TILE + TILE_SIZE)):
         out[prg1_offset(TITLE_TRADEMARK_CELL)] = TITLE_BLANK_TILE

@@ -8,6 +8,8 @@ The partner sets, by Item Shuffle as resolved (piece 7's table):
 - Within each dungeon (C06 = 2): the dungeon places of the new item's own level (Place.level) that are tracked
   places, heart rooms or new items' places.
 - Full (C06 = 3): every place of the seed.
+- None (C06 = 0): none, and none are needed: Anywhere is refused with None and plain Random
+  (zora_flags.level_items_anywhere_conflicts), so only Between levels acts there, with nothing in the pool.
 A place a pin fixed (Armos Item, White Sword Item, Coast Item, Level 9 Item 1 and 2) is never a partner, so the pins
 and their hints stay true. A swap that breaks a place's `forbids` (a piece on a side ware, the Triforce of Power in a
 room) is drawn again; an assignment the strict walk refuses is drawn again whole, from where the stream stands.
@@ -54,9 +56,11 @@ def item_shuffle_scope(built: Built) -> ItemShuffleScope:
 
 
 def acts(built: Built) -> bool:
-    """A switch resolved On under any Item Shuffle but None (decision 21)."""
+    """Either level-item shuffle away from Off, whatever Item Shuffle is (Tetra's ruling, 2026-11-29): under None
+    only Between levels can be on (Anywhere is refused there), so the assignment moves nothing and FINISH writes the
+    swapped level codes."""
     from .pipeline import extra_options
-    return extra_options(built.plan).per_level_items and item_shuffle_scope(built) is not ItemShuffleScope.NONE
+    return extra_options(built.plan).per_level_items
 
 
 def identity(built: Built) -> dict[str, Item]:

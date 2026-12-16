@@ -89,12 +89,12 @@ def test_the_spec_names_the_three_values() -> None:
     # (PS-ITEM-09, PS-ITEM-10); the November settings' hit points (PS-HP); every sword-heart value
     # (FL-ALT-05); the start pieces and the piece-count range (FL-ALT-06); every starting-hearts
     # value (FL-ALT-07); the pins (PS-ITEM-12); the wooden-sword states (FP-WOOD-01); and beta 8's
-    # Hint Type Normal, Deception and Blank (C03 = 0, 3, 5), Level 9 Entry's values (C08 = 1 to 12),
+    # Hint Type Normal, Deception, Blank and Tutorial (C03 = 0, 3, 5, 6), Level 9 Entry's values (C08 = 1 to 12),
     # the coast pin but the Ladder (C12; Non-Heart since beta 9), Dungeon Room Shuffle Vanilla (C14 = 0),
     # Item Sprites (C15 = 1, 2) and Red Bubble Curse (C19 = 1, 2); every level-9 pin (beta 9, FL-DEP-01
     # rule 5); their Random is the "?" (FL-DEP-04)
     assert ALTERNATIVE_OPTIONS == {STARTING_HEARTS.id: set(range(17)) - {2}, WHITE_SWORD_LOWEST.id: {1, 2},
-                                   HINT_STYLE.id: {0, 1, 2, 3, 5},
+                                   HINT_STYLE.id: {0, 1, 2, 3, 5, 6},
                                    ITEM_SHUFFLE_SCOPE.id: {0, 1, 2}, OVERWORLD_QUEST.id: {1, 2, 3}, START_SCREEN.id: {2, 3},
                                    DUNGEON_LAYOUT_SOURCE.id: {0, 1, 2, 4}, CAVE_SHUFFLE.id: {0, 1, 2},
                                    "C09": {2, 3}, "C10": {2, 3}, "C21": {1, 2}, "C22": {1, 2, 3, 4},

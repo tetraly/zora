@@ -21,19 +21,7 @@
     "wizzrobes_shoot_wallmasters": {
       "beta": "all"
     },
-    "item_counter": {
-      "beta": "all"
-    },
-    "triforce_shuffle": {
-      "beta": "all"
-    },
-    "map_compass_shuffle": {
-      "beta": "all"
-    },
     "bomb_upgrades_in_pool": {
-      "beta": "all"
-    },
-    "show_item_pickups": {
       "beta": "all"
     }
   }

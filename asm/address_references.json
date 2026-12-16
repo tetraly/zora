@@ -1,0 +1,106 @@
+{
+  "2.0 flags ap-items": [],
+  "2.0 flags auto-show-letter": [],
+  "2.0 flags bracelet-blocks": [],
+  "2.0 flags compass-chime": [],
+  "2.0 flags dead-woods": [],
+  "2.0 flags fast-dungeon-scroll": [],
+  "2.0 flags fast-heart-fill": [],
+  "2.0 flags four-potions": [],
+  "2.0 flags full-health": [],
+  "2.0 flags harder-ganon": [],
+  "2.0 flags hud-white-text": [],
+  "2.0 flags init-object-far": [],
+  "2.0 flags item-counter": [
+    {"address": "$0677", "expression": "ShopBoughtFlags", "kind": "split", "sites": {"high": ["0x17E56"], "low": ["0x17E52"]}, "target": null}
+  ],
+  "2.0 flags item-line": [
+    {"address": "$BDAD", "expression": "ItemLineTail-1", "kind": "split", "sites": {"high": ["0x1B1DD"], "low": ["0x1B1E0"]}, "target": "0x17DBD"},
+    {"address": "$B231", "expression": "L4SwordLine", "kind": "split", "sites": {"high": ["0x1B23B"], "low": ["0x1B237"]}, "target": "0x1B241"},
+    {"address": "$0322", "expression": "LevelText", "kind": "split", "sites": {"high": ["0x1BE79"], "low": ["0x1BE75"]}, "target": null}
+  ],
+  "2.0 flags l4-sword-beam": [],
+  "2.0 flags l4-sword-take": [],
+  "2.0 flags level-compass": [],
+  "2.0 flags like-like-rupees": [],
+  "2.0 flags lost-hills": [
+    {"address": "$B400", "expression": "EXTRA_BASE", "kind": "split", "sites": {"high": ["0x17BC2"], "low": ["0x17BC0"]}, "target": "0x17410"},
+    {"address": "$9418", "expression": "RoomLayoutsOW", "kind": "split", "sites": {"high": ["0x17BBC"], "low": ["0x17BBA"]}, "target": "0x15428"}
+  ],
+  "2.0 flags magic-boomerang-damage": [],
+  "2.0 flags pegasus-boots": [
+    {"address": "$8E3E", "expression": "BootsSpeed", "kind": "word", "sites": ["0x17377"], "target": "0x14E4E"}
+  ],
+  "2.0 flags raft-blocks": [],
+  "2.0 flags recorder-pols-voice": [],
+  "2.0 flags retry-only": [
+    {"address": "$8B5D", "expression": "@HandleActivated", "kind": "word", "sites": ["0x14B09"], "target": "0x14B6D"}
+  ],
+  "2.0 flags ring-color": [],
+  "2.0 flags wizzrobe-hand": [],
+  "ASNB l4-sword-look": [],
+  "ASNB level-9-gate": [],
+  "ASNB sword-cap": [],
+  "ASNB take-l4": [],
+  "code crop-guide": [],
+  "code fp-aitem-01": [
+    {"address": "$8D8C", "expression": "Link_FilterInput", "kind": "word", "sites": ["0x172B7"], "target": "0x14D9C"},
+    {"address": "$8E37", "expression": "WieldBoomerang-1", "kind": "word", "sites": ["0x1B05B"], "target": "0x14E47"},
+    {"address": "$8E71", "expression": "WieldArrow-1", "kind": "word", "sites": ["0x1B05F"], "target": "0x14E81"},
+    {"address": "$8EA5", "expression": "WieldNothing-1", "kind": "word", "sites": ["0x1B061"], "target": "0x14EB5"},
+    {"address": "$8EA6", "expression": "WieldFood-1", "kind": "word", "sites": ["0x1B067"], "target": "0x14EB6"},
+    {"address": "$8EB5", "expression": "WieldPotion-1", "kind": "word", "sites": ["0x1B069"], "target": "0x14EC5"},
+    {"address": "$8EC6", "expression": "WieldRod-1", "kind": "word", "sites": ["0x1B06B"], "target": "0x14ED6"},
+    {"address": "$8DFF", "expression": "WieldSword-1", "kind": "split", "sites": {"high": ["0x1B018"], "low": ["0x1B01A"]}, "target": "0x14E0F"}
+  ],
+  "code fp-book-01": [],
+  "code fp-credits-01": [],
+  "code fp-entr-01": [],
+  "code fp-entr-01-sides": [],
+  "code fp-entr-02": [],
+  "code fp-fix-02": [],
+  "code fp-fix-03": [],
+  "code fp-fix-04": [],
+  "code fp-fix-05": [],
+  "code fp-fix-06": [],
+  "code fp-hash-01": [],
+  "code fp-hot-01": [],
+  "code fp-lock-01": [],
+  "code fp-prog-01": [],
+  "code fp-prog-02": [],
+  "code fp-roar-01": [],
+  "code fp-save-01": [],
+  "code fp-start-02": [],
+  "code ht-book-01": [],
+  "code ht-hint-07": [],
+  "setting death_warp=controller1_up_a": [],
+  "setting death_warp=controller1_up_select": [],
+  "setting level_label=long": [],
+  "setting low_health_beep=half_speed": [],
+  "setting low_health_beep=quarter_speed": [],
+  "setting music=off": [
+    {"address": "$9D46", "expression": "SilenceSong", "kind": "word", "sites": ["0x02228"], "target": "0x01D56"}
+  ],
+  "setting reduce_flashing=on": [],
+  "setting select_swap=swap_only": [
+    {"address": "$A316", "expression": "InventoryTextTransferBuf", "kind": "word", "sites": ["0x1A040"], "target": "0x1A326"}
+  ],
+  "setting statistics_screen=lozft2": [
+    {"address": "$0E10", "expression": "3600", "kind": "split", "sites": {"high": ["0x0B4D0"], "low": ["0x0B4CC", "0x0B4D8"]}, "target": null},
+    {"address": "$270F", "expression": "MAX_COUNT", "kind": "split", "sites": {"high": ["0x0B52F"], "low": ["0x0B52B"]}, "target": null},
+    {"address": "$2710", "expression": "MAX_COUNT+1", "kind": "split", "sites": {"high": ["0x0B527"], "low": ["0x0B523"]}, "target": null},
+    {"address": "$1700", "expression": "SMALL_X_PATTERN", "kind": "split", "sites": {"high": ["0x0B1CC"], "low": ["0x0B1CE"]}, "target": null}
+  ],
+  "setting statistics_screen=music": [
+    {"address": "$0E10", "expression": "3600", "kind": "split", "sites": {"high": ["0x0B4D0"], "low": ["0x0B4CC", "0x0B4D8"]}, "target": null},
+    {"address": "$270F", "expression": "MAX_COUNT", "kind": "split", "sites": {"high": ["0x0B52F"], "low": ["0x0B52B"]}, "target": null},
+    {"address": "$2710", "expression": "MAX_COUNT+1", "kind": "split", "sites": {"high": ["0x0B527"], "low": ["0x0B523"]}, "target": null},
+    {"address": "$1700", "expression": "SMALL_X_PATTERN", "kind": "split", "sites": {"high": ["0x0B1CC"], "low": ["0x0B1CE"]}, "target": null}
+  ],
+  "setting statistics_screen=on": [
+    {"address": "$0E10", "expression": "3600", "kind": "split", "sites": {"high": ["0x0B4D0"], "low": ["0x0B4CC", "0x0B4D8"]}, "target": null},
+    {"address": "$270F", "expression": "MAX_COUNT", "kind": "split", "sites": {"high": ["0x0B52F"], "low": ["0x0B52B"]}, "target": null},
+    {"address": "$2710", "expression": "MAX_COUNT+1", "kind": "split", "sites": {"high": ["0x0B527"], "low": ["0x0B523"]}, "target": null},
+    {"address": "$1700", "expression": "SMALL_X_PATTERN", "kind": "split", "sites": {"high": ["0x0B1CC"], "low": ["0x0B1CE"]}, "target": null}
+  ]
+}

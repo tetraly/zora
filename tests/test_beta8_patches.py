@@ -97,7 +97,11 @@ def test_red_bubble_curse(curse: int, seed: int) -> None:
     finished = rom(C19[curse], seed)
     assert written(finished, patches.red_bubble_writes(curse, base()))
     assert kept(finished, patches.red_bubble_writes(other, base())[1:])
-    assert kept(rom(CP5, seed), patches.red_bubble_writes(curse, base()))
+    # without the curse: the sword's block test, now in the A button item's routine (always on), is its
+    # own `ORA SwordBlocked`, not NOPs; the curse's other writes are PRG0's bytes
+    sword_test, *others = patches.red_bubble_writes(curse, base())
+    assert at(rom(CP5, seed), [sword_test]) == [bytes.fromhex("0d2e05")]
+    assert kept(rom(CP5, seed), others)
 
 
 def test_slow_speed_with_pegasus_boots_runs_after_the_boots_speed() -> None:

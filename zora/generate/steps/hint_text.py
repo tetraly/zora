@@ -17,7 +17,7 @@ from ...model.enums import Destination, Enemy, Item, RoomAction, RoomType
 from ...model.game_world import GameWorld
 from ...model.level_items import GENERIC_LEVEL, LEVEL_ITEMS, level_of
 from ...model.levels import LEVEL_9, Level
-from ...model.overworld import HintShop, ItemCave, Quote, Screen
+from ...model.overworld import DoorRepairCave, HintShop, ItemCave, Quote, Screen
 from ...model.rooms import DARK_BIT, Room
 from ...rom.layout import (
     CONSTERNATION_HINT_SLOTS,
@@ -38,6 +38,7 @@ from ...rom.text_encoding import (
 )
 from ..dungeon_walk import item_cellar, item_room, walk_level
 from ..rng import IntRng, Rng
+from . import tutorial_hint_text as tutorial_wording
 from .assign_hints_for_hint_type import HintAssignmentResult
 from .cave_entries import recorder_screens
 from .change_sword_hearts import MAGICAL_SWORD_HEARTS, WHITE_SWORD_HEARTS
@@ -487,6 +488,20 @@ def item_location_sentence(code: int, level: int, names: ItemNames = VANILLA_NAM
     if code in ITEM_VERBS:
         return f"THE {item_name(code)} {ITEM_VERBS[code]} IN LEVEL-{level}."
     return f"{names.phrase(code)} {FALLBACK_VERB} IN LEVEL-{level}."
+
+
+def plain_item_location_sentence(code: int, level: int, names: ItemNames = VANILLA_NAMES) -> str:
+    """Tutorial's item-location hint: "THE BOW IS IN LEVEL-3.", with no verb of the pool's flavor
+    (a name that is another player's item is named as item_location_sentence names it)."""
+    if names.is_foreign(code):
+        owned = names.foreign_label(code, level)
+        subject = f"{owned[0]}'S {owned[1]}" if owned is not None else FOREIGN_NAME
+    else:
+        subject = names.phrase(code)
+        if names.is_boots(code):
+            subject = f"THE {names.name(code)}"
+    verb = "ARE" if names.is_boots(code) else tutorial_wording.is_or_are(subject)
+    return f"{subject} {verb} IN LEVEL-{level}."
 
 
 def level_location_sentence(level: int, region: int) -> str:
@@ -1085,15 +1100,16 @@ def owner_text(candidate: Requirement, names: ItemNames, means: str) -> str | No
     return line if fits else None
 
 
-def requirement_text(candidate: Requirement, names: ItemNames = VANILLA_NAMES) -> list[str]:
-    """ZORA's own wording for a requirement candidate."""
+def requirement_text(candidate: Requirement, names: ItemNames = VANILLA_NAMES, plain: bool = False) -> list[str]:
+    """ZORA's own wording for a requirement candidate; plain: Tutorial's item-location sentence."""
     if candidate.form in NOT_NEEDED_TEXT:
         return NOT_NEEDED_TEXT[candidate.form]
     assert candidate.item is not None
     item, phrase = names.label(candidate.item), names.phrase(candidate.item)
     if candidate.form == Form.BOSS:
         assert candidate.level is not None
-        return hint_lines(item_location_sentence(candidate.item, candidate.level, names))
+        sentence = (plain_item_location_sentence if plain else item_location_sentence)
+        return hint_lines(sentence(candidate.item, candidate.level, names))
     if candidate.gravestone:
         return hint_lines(GRAVESTONE_TEXT.format(item=phrase))
     means = candidate.form.upper()
@@ -1179,9 +1195,11 @@ class HintTextResult:
     exchange_from_slot_19: bool = False
 
 
-# HT-HINT-01's three name pairs as (giver, target) cave person object types:
-# entries 10, 11 and 12 (texts 6, 7 and 3).
-NAME_PAIR_TYPES = ((115, 117), (116, 110), (112, 109))
+# HT-HINT-01's three name pairs as (giver, target) ObjAnimations entries, the looks of object
+# types entry - 1: entries 10, 11 and 12 (texts 6, 7 and 3). Text 6: the letter cave ($72) about
+# the potion shop ($74); text 7: type $73 about the magical-sword cave ($6D); text 3: type $6F
+# about the white-sword cave ($6C).
+NAME_PAIR_ENTRIES = ((115, 117), (116, 110), (112, 109))
 
 
 def _replace_26_to_4c(data: bytes) -> bytearray:
@@ -1279,12 +1297,15 @@ def generate_hint_text(gw: GameWorld, item_shuffle_result: ItemShuffleResult, hi
                        gates: OverworldGates = NO_GATES,
                        every_helpful_hint: bool = False, book_needed: bool = False,
                        deceive: bool = False, mirrored: bool = False,
-                       maps_compasses_pooled: bool = False) -> HintTextResult:
+                       maps_compasses_pooled: bool = False, tutorial: bool = False) -> HintTextResult:
     """HT-TEXT and HT-HINT. every_helpful_hint: Helpful hints (C03 = 1, HT-HINT-04), where every
     slot with a helpful text shows it, with no overlay coin. deceive: Deception (C03 = 3, HT-HINT-06),
     helpful hints whose facts each a coin may replace (Deception, its own stream drawn first), and
     B19's exchange from slot 19. book_needed: Book to Understand NPCs (B48, HT-BOOK-02),
     slot 0's candidates are the lines in which the speaker cannot be understood.
+    tutorial: Tutorial (C03 = 6, tutorial_hint_text.py): Helpful's hints with plain wording, and
+    the caves' and shops' own texts saying who they are, in place of the pool's quotes; no draw
+    changes, so everything but the person texts equals Helpful's.
     names: how the texts name items (PI-TEXT-01; the vanilla names give HT-HINT-01's).
     gates: the owner's overworld gates, for the requirement candidates.
     maps_compasses_pooled: Add Maps/Compasses to the Item Pool is on; level 9's compass text is never shown.
@@ -1295,7 +1316,7 @@ def generate_hint_text(gw: GameWorld, item_shuffle_result: ItemShuffleResult, hi
     overlay coin and the pool pick."""
     opener_rng = copy.deepcopy(rng)          # the openers' order, from a copy: no other draw moves
     deception = Deception(Rng(rng.below(DECEPTION_SEED_RANGE)), mirrored) if deceive else None
-    every_helpful_hint = every_helpful_hint or deceive
+    every_helpful_hint = every_helpful_hint or deceive or tutorial
     hint_prices = draw_hint_shop_prices(gw, rng)
 
     # Owner ruling: slot 0 (the wood sword cave) shows only its own pool
@@ -1309,7 +1330,8 @@ def generate_hint_text(gw: GameWorld, item_shuffle_result: ItemShuffleResult, hi
     write_level_location_texts(gw, slot_texts, sentences, level_slots, deception, mirrored)
     write_person_name_texts(gw, slot_texts, names, deception,
                             pool_items=[record.item for record in item_shuffle_result.tracked
-                                        if record.item & ITEM_CODE_MASK not in LEVEL_ITEM_CODES], mirrored=mirrored)
+                                        if record.item & ITEM_CODE_MASK not in LEVEL_ITEM_CODES], mirrored=mirrored,
+                            tutorial=tutorial)
 
     trio = level9_trio_texts(gw, item_shuffle_result, names, deception)
     dropped = 1 + rng.below(3)
@@ -1332,10 +1354,13 @@ def generate_hint_text(gw: GameWorld, item_shuffle_result: ItemShuffleResult, hi
     requirements = draw_requirements(candidates, rng)
     # fewer than ten candidates fill fewer slots (draw_requirements takes at most ten)
     for slot, candidate in zip(REQUIREMENT_SLOTS, requirements, strict=False):
-        slot_texts[slot] = requirement_text(candidate, names)
+        slot_texts[slot] = requirement_text(candidate, names, plain=tutorial)
         if candidate.form == Form.BOSS:
             assert candidate.item is not None and candidate.level is not None
             sentences[slot] = item_location_sentence(candidate.item, candidate.level, names)
+
+    if tutorial:
+        slot_texts = [None if lines is None else tutorial_wording.with_lead(lines) for lines in slot_texts]
 
     # Relocation before overlay (HT-HINT-02), the sentences with their texts.
     relocate(slot_texts)
@@ -1344,15 +1369,45 @@ def generate_hint_text(gw: GameWorld, item_shuffle_result: ItemShuffleResult, hi
 
     pool_candidates = route_pool_candidates(gw, rng, book_needed, toll_slot_shown(item_shuffle_result))
     final_texts, overlay_flags = select_final_texts(slot_texts, pool_candidates, rng, every_helpful_hint)
-    add_openers(final_texts, overlay_flags, sentences, opener_rng)
     level_location_slots = {slot: level for slot, level in enumerate(level_slots)
                             if level is not None and overlay_flags[slot]}
-    alternatives = level_text_alternatives(level_location_slots, pool_candidates, rng)
+    if tutorial:
+        # Tutorial writes the pool's slots itself and leaves out the openers; the pool's draws were
+        # all taken above, so no other draw moves. A stranded level text gives way to a person with
+        # nothing to say rather than to a pool quote.
+        apply_tutorial_roles(gw, slot_texts, final_texts, book_needed, toll_slot_shown(item_shuffle_result))
+        alternatives = {slot: list(tutorial_wording.NOTHING_TO_SAY) for slot in level_location_slots}
+    else:
+        add_openers(final_texts, overlay_flags, sentences, opener_rng)
+        alternatives = level_text_alternatives(level_location_slots, pool_candidates, rng)
 
     return replace(_hint_text_result(gw, item_shuffle_result, hint_assignment, final_texts, overlay_flags,
-                                     HINT_SHOP_OFFER_SELECTORS, tuple(hint_prices), maze_offers),
+                                     HINT_SHOP_OFFER_SELECTORS, tuple(hint_prices), maze_offers,
+                                     tutorial=tutorial),
                    level_location_slots=level_location_slots, level_text_alternatives=alternatives,
                    exchange_from_slot_19=deceive)
+
+
+def apply_tutorial_roles(gw: GameWorld, slot_texts: list[list[str] | None], final_texts: list[list[str]],
+                         book_needed: bool, toll_shown: bool) -> None:
+    """Tutorial: each slot Helpful filled from the pool (no helpful text of its own) says who its
+    person is (tutorial_hint_text.role_texts), or has nothing to tell when it has no role (a hint
+    person whose fact is missing, or a slot no person shows). Slot 27 (the toll) and slot 34 (the
+    level-9 refusal) are other passes' texts and stay; with B23 off slot 27 is the merchants' own
+    pool text and gets the nothing-to-say text like any other. With the Book to Understand NPCs
+    (B48) slot 0 is what every person says until the Book is held: it stays a pool line."""
+    white_sword_cave = gw.overworld.get_cave(Destination.WHITE_SWORD_CAVE, ItemCave)
+    magical_sword_cave = gw.overworld.get_cave(Destination.MAGICAL_SWORD_CAVE, ItemCave)
+    repair = gw.overworld.get_cave(Destination.DOOR_REPAIR, DoorRepairCave)
+    roles = tutorial_wording.role_texts(
+        repair.cost if repair is not None else None,
+        white_sword_cave.heart_requirement if white_sword_cave is not None else None,
+        magical_sword_cave.heart_requirement if magical_sword_cave is not None else None)
+    kept = UNSHOWN_SLOTS - ({TOLL_SLOT} if toll_shown else set())
+    for slot in range(SLOT_COUNT):
+        if slot_texts[slot] is not None or slot in kept or (book_needed and slot == GREETING_SLOT):
+            continue
+        final_texts[slot] = roles.get(slot, tutorial_wording.NOTHING_TO_SAY)
 
 
 def generate_blank_hint_text(gw: GameWorld, item_shuffle_result: ItemShuffleResult,
@@ -1468,8 +1523,9 @@ def generate_normal_hint_text(gw: GameWorld, item_shuffle_result: ItemShuffleRes
 def _hint_text_result(gw: GameWorld, item_shuffle_result: ItemShuffleResult, hint_assignment: HintAssignmentResult,
                       final_texts: list[list[str]], overlay_flags: list[bool],
                       hint_shop_offer_selectors: tuple[int, ...], hint_prices: tuple[int, ...],
-                      maze_offers: dict[int, MazeOffer] | None = None) -> HintTextResult:
-    """The texts encoded and placed, and the selector tables (no draws). maze_offers (Randomize
+                      maze_offers: dict[int, MazeOffer] | None = None, tutorial: bool = False) -> HintTextResult:
+    """The texts encoded and placed, and the selector tables (no draws). tutorial: a path offer
+    shows its Tutorial wording (MazeOffer.tutorial_lines). maze_offers (Randomize
     Lost Hills / Dead Woods, owner design): a hint shop offer's new text, written into the slot
     that offer shows, overriding it, and the offer priced at 1 rupee."""
     prices = list(hint_prices)
@@ -1477,7 +1533,7 @@ def _hint_text_result(gw: GameWorld, item_shuffle_result: ItemShuffleResult, hin
         slot = hint_shop_offer_selectors[offer] // SELECTOR_TO_SLOT
         if maze.price is None and MAZE_NAMES[offer] not in " ".join(final_texts[slot] or []):
             continue                    # a mirrored path replaces only a text naming its maze
-        final_texts[slot] = maze.lines
+        final_texts[slot] = list(maze.tutorial_lines) if tutorial and maze.tutorial_lines else maze.lines
         if maze.price is not None:
             prices[offer] = maze.price
     hint_prices = tuple(prices)
@@ -1623,7 +1679,8 @@ def write_level_location_texts(gw: GameWorld, slot_texts: list[list[str] | None]
 
 def write_person_name_texts(gw: GameWorld, slot_texts: list[list[str] | None],
                             names: ItemNames = VANILLA_NAMES, deception: Deception | None = None,
-                            pool_items: Sequence[int] = (), mirrored: bool = False) -> None:
+                            pool_items: Sequence[int] = (), mirrored: bool = False,
+                            tutorial: bool = False) -> None:
     """HT-HINT-01's person-name entries (no draws): the three (giver, target)
     pairs read the appearances FP-PERSON-01 drew
     (zora/generate/steps/person_appearances.py). Under deception (HT-HINT-06 items 2 and 3): entry
@@ -1632,10 +1689,11 @@ def write_person_name_texts(gw: GameWorld, slot_texts: list[list[str] | None],
     to other players has no pool entries left (finish.rebuild_tracking): the pick is then the cave's
     own item, one draw as ever, so the coin's heads tells the truth rather than drawing from nothing."""
     pair10, pair11, pair12 = ((person_appearance(gw, giver), person_appearance(gw, target))
-                              for giver, target in NAME_PAIR_TYPES)
+                              for giver, target in NAME_PAIR_ENTRIES)
     # The letter cave's text says whom to show the letter to (2026-11-17, from CustomShield's report on
     # 2.0.1; it read "SHOW <name>|SOMETHING")
-    slot_texts[SHOW_SLOT] = [SHOW_TEXT, person_name(*pair10)]
+    slot_texts[SHOW_SLOT] = (tutorial_wording.letter_cave_lines(person_name(*pair10)) if tutorial
+                             else [SHOW_TEXT, person_name(*pair10)])
     # entry 11: the lowest-numbered screen with code 19 (the magical-sword
     # cave) and its hidden flag clear
     meet_screen = next((screen_info.screen_num for screen_info in gw.overworld.screens
@@ -1667,7 +1725,8 @@ def write_person_name_texts(gw: GameWorld, slot_texts: list[list[str] | None],
         phrase, label = ((UNNAMED_ITEM_PHRASE, UNNAMED_ITEM_LABEL) if code in LEVEL_ITEM_CODES
                          else (names.phrase(code), names.label(code)))
         slot_texts[HOLDER_SLOT] = holder_hearts_lines(holder_text, phrase, label,
-                                                      white_sword_region, white_sword_cave.heart_requirement)
+                                                      white_sword_region, white_sword_cave.heart_requirement,
+                                                      lead=f"{tutorial_wording.LEAD} " if tutorial else "")
     else:
         slot_texts[HOLDER_SLOT] = holder_lines(holder_text, UNNAMED_ITEM_PHRASE, region_phrase(white_sword_region))
 
@@ -1691,18 +1750,21 @@ def holder_lines(holder_text: str, item_phrase: str, place: str) -> list[str]:
     return [holder_text, second_line] if len(second_line) <= LINE_WIDTH else [holder_text, item_phrase, place]
 
 
-def holder_hearts_lines(holder_text: str, item_phrase: str, item_label: str, region: int, hearts: int) -> list[str]:
+def holder_hearts_lines(holder_text: str, item_phrase: str, item_label: str, region: int, hearts: int,
+                        lead: str = "") -> list[str]:
     """The white-sword cave's holder text with its heart count, wrapped: "THE ELDER HAS THE LADDER
     BY THE COAST FOR 5 HEARTS". When that needs more than three lines: the shorter region phrase,
     then the item without its article, then ", 5 HEARTS" for "FOR 5 HEARTS"; never reached with
-    the white-sword cave's counts (4 to 6), the count is left out as the very last resort."""
+    the white-sword cave's counts (4 to 6), the count is left out as the very last resort. lead
+    (Tutorial's "HINT: ") starts each try; every holder, item, region and count fits with it, so
+    the lead-in is never dropped (tests/test_tutorial_hints.py)."""
     place = region_phrase(region)
     short_place = SHORT_REGION_PHRASES.get(region, place)
     count, short_count = HOLDER_HEARTS_TEXT.format(hearts=hearts), HOLDER_HEARTS_SHORT_TEXT.format(hearts=hearts)
-    for text in (f"{holder_text} {item_phrase} {place} {count}",
-                 f"{holder_text} {item_phrase} {short_place} {count}",
-                 f"{holder_text} {item_label} {short_place} {count}",
-                 f"{holder_text} {item_label} {short_place}{short_count}"):
+    for text in (f"{lead}{holder_text} {item_phrase} {place} {count}",
+                 f"{lead}{holder_text} {item_phrase} {short_place} {count}",
+                 f"{lead}{holder_text} {item_label} {short_place} {count}",
+                 f"{lead}{holder_text} {item_label} {short_place}{short_count}"):
         lines = textwrap.wrap(text, LINE_WIDTH, break_on_hyphens=False)
         if len(lines) <= MAX_LINES:
             return lines

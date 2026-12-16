@@ -9,6 +9,8 @@ switched by its own setting:
                          (B10's feature switch; Book is an Atlas, B49, inside it), and for
                          a mirrored world (B06) the flip's part the model does not hold,
                          last (zora/rom/mirror_overworld.py mirror_image)
+  theme_screen_palettes  a graphics theme's screens in another palette (Festive; the player's
+                         Graphics theme, cosmetic: zora/rom/theme_screens.py), on the plain tables
   encode_level_data      Encode level data (B82; zora/rom/level_encoding.py)
   slot_identity          Archipelago's slot name (External mode only; zora/rom/slot_identity.py)
   stamp_seed_code        the seed's code (FP-HASH-01), from the world and its configuration
@@ -33,6 +35,7 @@ from . import (
     credits_staff,
     extra_layouts,
     fairy_refill,
+    graphics_theme,
     harder_bosses,
     hidden_tiles,
     item_counter,
@@ -93,14 +96,14 @@ def write_code_patches(rom: bytearray, world: GameWorld, settings: FinalSettings
         # a mirrored ROM written again: the patches below go over PRG0's layout rows and code bytes
         mirror_overworld.unmirror_image(rom)
     left_out = code_patches.left_out_patches(config.book_is_an_atlas, config.progressive_items,
-                                             config.shop_items_in_pool, config.potion_shop_in_pool,
                                              start_items=world.uses_start_table,
                                              start_rooms_moved=any(level.arrival_code in code_patches.SIDE_ARRIVAL_CODES
                                                                    for level in world.levels),
                                              book_to_understand_npcs=config.book_to_understand_npcs,
                                              blank_hints=config.blank_hints)
+    buy_once = config.progressive_items or config.shop_items_in_pool or config.potion_shop_in_pool
     for address, data in code_patches.code_patch_writes(world, left_out, config.progressive_items,
-                                                        config.one_time_places, config.bait_in_pool):
+                                                        config.one_time_places, config.bait_in_pool, buy_once):
         rom[address:address + len(data)] = data
     for address, data in credits_staff.credits_writes(world.credits_pointers):
         rom[address:address + len(data)] = data
@@ -221,6 +224,13 @@ def small_settings_writes(config: GameConfig) -> list[tuple[int, bytes]]:
     return writes
 
 
+def theme_screen_palettes(rom: bytearray, _world: GameWorld, settings: FinalSettings) -> None:
+    """The graphics theme's screen palettes: before the level encoding, which stores the screen tables
+    encoded; the rest of the theme comes with the player settings."""
+    assert settings.player_settings is not None
+    graphics_theme.theme_before_encoding(rom, settings.player_settings.graphics_theme)
+
+
 def encode_level_data(rom: bytearray, _world: GameWorld, settings: FinalSettings) -> None:
     """After every write to the level data, before the seed's code hashes the ROM."""
     from .level_encoding import encode_rom
@@ -264,6 +274,9 @@ def write_hidden_health(rom: bytearray, _world: GameWorld, _settings: FinalSetti
 FINAL_STEPS: tuple[FinalStep, ...] = (
     FinalStep("code_patches", "B10 feature switch (B49 inside)", write_code_patches,
               lambda s: s.config.features_b10),
+    FinalStep("theme_screen_palettes", "Graphics theme", theme_screen_palettes,
+              lambda s: s.player_settings is not None
+              and s.player_settings.graphics_theme in graphics_theme.SCREEN_COLOR_THEMES),
     FinalStep("encode_level_data", "B82", encode_level_data, lambda s: s.config.level_encoding is not None),
     FinalStep("slot_identity", "Archipelago slot name", write_slot_identity, lambda s: bool(s.config.slot_identity)),
     FinalStep("stamp_seed_code", "B10 feature switch", stamp_seed_code,

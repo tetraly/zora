@@ -1176,7 +1176,8 @@ def draw_person_appearances_step(context: GenerationContext) -> None:
     """FP-PERSON-01 owns the cave person appearances; the hint text names
     three pairs of them, so it draws them first, at the stream position
     where the hint pass drew its six."""
-    draw_person_appearances(context.world, context.rng)
+    # under Normal hints PRG0's texts name three of them, which keep PRG0's looks (2.0.3)
+    draw_person_appearances(context.world, context.rng, context.settings.alternatives.normal_hints)
 
 
 def change_sword_hearts_after_ship(context: GenerationContext) -> None:
@@ -1244,7 +1245,8 @@ def compose_hint_text(gw: GameWorld, item_shuffle_result: ItemShuffleResult, hin
                               extras.gates, every_helpful_hint=alternatives.show_every_helpful_hint,
                               book_needed=alternatives.book_to_understand_npcs,
                               deceive=alternatives.deception_hints, mirrored=alternatives.mirror_overworld,
-                              maps_compasses_pooled=extras.add_maps_compasses_to_pool)
+                              maps_compasses_pooled=extras.add_maps_compasses_to_pool,
+                              tutorial=alternatives.tutorial_hints)
 
 
 def shuffle_dungeon_text_step(context: GenerationContext) -> None:

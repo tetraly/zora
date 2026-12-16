@@ -24,6 +24,9 @@ crossings' bytes (B87, B88), whose values are not in step 3's list.
      CommonBackgroundPatterns, hence the second copy. CommonBackgroundPatterns keeps the boss tiles,
      which TransferCommonPatterns loads at power-on, so the title screen is as before.
 
+With B89 off, a graphics theme's un-shared overworld squares (Festive, Halloween; zora/rom/theme_squares.py) use
+steps 2 and 4's routines, sites and tiles $30-$3B in its place, and stay shared with B89 on.
+
 A finished ROM written again (parse_rom then serialize_to_rom, the round trip) runs the steps on an
 image that already holds them: each site may hold PRG0's bytes or FP-VIS-01's own, and step 3 finds
 no secret column left to swap.

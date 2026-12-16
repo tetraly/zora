@@ -1,4 +1,4 @@
-# ZORA Show Item Pickups (the ZORA flag show_item_pickups): when Link takes an item, the blank top row of the
+# ZORA Show Item Pickups in HUD (the ZORA flag show_item_pickups): when Link takes an item, the blank top row of the
 # status bar (PPU $2022, 28 tiles) shows "GOT <item>" for about 6 seconds (bombs, keys, maps and compasses 3), written by the game itself, so it
 # needs no emulator script and no Archipelago client (Archipelago's own client writes the same row, so
 # Archipelago holds the flag back). TakeItem keeps the item's code in ItemLineLatch ($F0); World_ChangeRupees,

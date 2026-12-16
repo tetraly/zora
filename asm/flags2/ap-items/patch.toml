@@ -1,23 +1,23 @@
 # ZORA Archipelago items (docs/design/archipelago-items.md, piece 4): Archipelago games' ROMs only
 # (GameConfig.archipelago_rom). A room's item is six bits (table F bit 3 is bit 5), and item codes $24-$3E
-# are drawn and taken by far routines in bank 6, through two stubs in the fixed bank. The stubs live in
-# 190 bytes of bank 7 ($FD82-$FE3F) freed by moving InitObject's jump table to bank 4; the table is the
-# game's own data, read from the player's ROM ([[moved]]), never stored. asm/README.md and
-# asm/flags2/build.py describe this file.
+# are drawn and taken by far routines in bank 6, through two stubs in the fixed bank. The stubs live in the
+# first 180 bytes of the fixed-bank block ($FD82-$FE35) that init-object-far frees on every ROM by moving
+# InitObject's jump table to bank 4 (ap-items moved it itself up to 2.0.3); the block's last 10 bytes are
+# init-object-far's FarCall. asm/README.md and asm/flags2/build.py describe this file.
 
 # The game's bytes between two hooks are not written back: asnb's l4-sword-look rewrites the operand of
 # the JMP DrawItemBySlot between draw-slot and draw-far-descriptor.
 write_kept_bytes = false
 
 [[segment]]
-name = "ZORA_F2_AP_ITEMS_B4"
-bank = 4
-size = 0xE0                 # InitObjectFar and its table (193 bytes); room to grow
-
-[[segment]]
 name = "ZORA_F2_AP_ITEMS_FAR"
 bank = 6                    # the stubs map bank 6 (AP_ITEMS_FAR_BANK in the fixed block)
-size = 0x290                # FarDraw, FarTake, their tables, the digits, the Bomb Upgrade (to $9FFF)
+size = 0x290                # FarDraw, FarTake, their tables, the digits, the Bomb Upgrade's take (to $9FFF)
+
+[[segment]]
+name = "ZORA_F2_AP_ITEMS_BOMB_UPGRADE"
+bank = 6
+size = 0x10                 # TakeBombUpgrade (14 bytes), out of the fixed block since init-object-far's FarCall
 
 [[segment]]
 name = "ZORA_F2_AP_ITEMS_FAR_GLYPH"
@@ -28,31 +28,15 @@ size = 0xA0                 # the frame update's glyph (TransferTileBufAndDigit,
 bank_01 = ["DescriptorOrExtended", "SellerWare", "SellerPays"]
 bank_04 = ["AnimateItemObjectAndMapBank4", "TryTakeItemAndMapBank4"]
 bank_05 = ["ReadRoomItem6", "IsTriforceRoomItem"]
-bank_06 = ["DrawItemBySlot", "Anim_WriteSpritePair", "Anim_EndWriteSprite", "SpriteOffsets", "TakeBombUpgrade"]
-bank_07 = ["InitObjectFar", "FarDraw", "FarTake", "TryTakeItem", "TransferTileBufAndDigit", "TakeItem",
+bank_06 = ["DrawItemBySlot", "Anim_WriteSpritePair", "Anim_EndWriteSprite", "SpriteOffsets", "ApItemsBombUpgradeCount"]
+bank_07 = ["FarDraw", "FarTake", "TryTakeItem", "TransferTileBufAndDigit", "TakeItem",
            "L_Person_FlagItemTakenAndAdvanceState"]
 
 [exports]
-bank_04 = ["InitObjectFar"]
 bank_01 = ["Anim_WriteSpritePair", "Anim_EndWriteSprite", "TakeItem", "L_Person_FlagItemTakenAndAdvanceState"]
 bank_06 = ["FarDraw", "FarTake", "TransferTileBufAndDigit"]
 bank_07 = ["DescriptorOrExtended", "ReadRoomItem6", "IsTriforceRoomItem", "DrawItemBySlot",
-           "AnimateItemObjectAndMapBank4", "TryTakeItemAndMapBank4", "SellerWare", "SellerPays", "TakeBombUpgrade"]
-
-[[moved]]
-file = "init-object-table.bin"
-source = 0x1FD92
-length = 190
-note = "InitObject_JumpTable, 95 entries, from the fixed bank to InitObjectFar in bank 4."
-
-[[hook]]
-name = "init-object-far"
-offset = 0x1FD8F
-length = 3
-note = "InitObject's JSR TableJump (bank 4 is mapped on every path to it) becomes a JMP to InitObjectFar, which runs the same TableJump on the moved table."
-code = """
-    JMP InitObjectFar
-"""
+           "AnimateItemObjectAndMapBank4", "TryTakeItemAndMapBank4", "SellerWare", "SellerPays", "ApItemsBombUpgradeCount"]
 
 [[hook]]
 name = "digit-transfer"
@@ -66,8 +50,8 @@ code = """
 [[hook]]
 name = "fixed-block"
 offset = 0x1FD92
-length = 190
-note = "The old table, $FD82-$FE3F: the stubs that reach the far routines and the six-bit room item reads, then blank."
+length = 180
+note = "The first 180 bytes of the old table, $FD82-$FE35 (init-object-far's FarCall is the last 10): the stubs that reach the far routines and the six-bit room item reads, then blank."
 code = """
 AP_ITEMS_FAR_BANK = 6           ; ZORA_F2_AP_ITEMS_FAR's bank
 AP_ITEMS_HOME_BANK = 1          ; what every caller but bank 4's wrappers expects mapped after a draw or take
@@ -272,16 +256,7 @@ SellerPays:
     LDA MaxBombs
     RTS
 
-; A Bomb Upgrade ($37), from FarTake: MaxBombs rises by the seed's count and the bombs fill, as the upgraders do.
-TakeBombUpgrade:
-    LDA MaxBombs
-    CLC
-    ADC ApItemsBombUpgradeCount
-    STA MaxBombs
-    STA InvBombs
-    RTS
-
-    .RES 190 - (* - ApItemsFixedBlock), $FF
+    .RES 180 - (* - ApItemsFixedBlock), $FF
 """
 
 [[hook]]

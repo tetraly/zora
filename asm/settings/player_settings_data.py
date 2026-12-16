@@ -23,14 +23,16 @@ SETTINGS: dict[str, dict[str, tuple[tuple[int, Piece], ...]]] = {
     "select_swap": {
         "toggle": (
             (0x0B010, bytes.fromhex("298405121d0e161cff298405190a1e1c0effa000ad7a06f002a009a200b900b09d7f6cc8e8e009"
-                                    "d0f4a5f82920f018ad7a06d011ac5606c00fd002a007a90120dcffa90060a92060")),
+                                    "d0f4a5f82920f020ad7a06d019ac56062050b0ad56060980cd2d65d006ac56062050b0a90060a9"
+                                    "2060c00fd002a007a9014cdc")),
             (0x140E5, bytes.fromhex("d2b9")),
             (0x1A040, bytes.fromhex("7f6c")),
             (0x1EC47, bytes.fromhex("12")),
         ),
         "swap_only": (
-            (0x0B010, bytes.fromhex("a5f82920f010ac5606c00fd002a007a90120dcffa90060ffffffffffffffffffffffffffffffff"
-                                    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")),
+            (0x0B010, bytes.fromhex("a5f82920f018ac5606201fb0ad56060980cd2d65d006ac5606201fb0a90060c00fd002a007a901"
+                                    "4cdcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+                                    "ffffffffffffffffffffffff")),
             (0x140E5, bytes.fromhex("a7b6")),
             (0x1A040, bytes.fromhex("16a3")),
             (0x1EC47, bytes.fromhex("00")),

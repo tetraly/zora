@@ -55,6 +55,9 @@ def test_module_matches_a_fresh_build() -> None:
     vanilla()
     patches, symbols = tool.build_all()
     assert tool.render(patches, symbols) == tool.OUTPUT.read_text()
+    # and its entries of asm/address_references.json
+    assert tool.references_current(tool.REFERENCES_PREFIX,
+                                   tool.built_references(tool.REFERENCES_PREFIX))
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -187,13 +190,13 @@ def _holds(rom: bytes, name: str, *, patched: bool) -> bool:
                if offset + i not in seed_bytes)
 
 
-@pytest.mark.parametrize(("zora", "caves", "rooms", "on_byte"), [
-    ("", False, False, None),        # both off: neither patch (and output unchanged)
-    ("2.m", True, False, 0),         # Shop Items in the Item Pool: fp-prog-01, only the buy-once rule
-    ("2.O", True, True, 1),          # Progressive Items: both
-    ("2.19", True, True, 1),         # both flags
+@pytest.mark.parametrize(("zora", "rooms", "on_byte", "buy_once"), [
+    ("", False, 0, False),           # both off: fp-prog-01 alone, for the wares the player can't gain from
+    ("2.m", False, 0, True),         # Shop Items in the Item Pool: fp-prog-01, only the buy-once rule
+    ("2.O", True, 1, True),          # Progressive Items: both
+    ("2.19", True, 1, True),         # both flags
 ])
-def test_the_progressive_patches_follow_their_flags(zora: str, caves: bool, rooms: bool, on_byte: int | None) -> None:
+def test_the_progressive_patches_follow_their_flags(zora: str, rooms: bool, on_byte: int, buy_once: bool) -> None:
     from zora.flags.codec import decode, encode
     from zora.flags.fields import ThreeState
     from zora.flags.presets import MVP_BASELINE_LEVEL_ENCODING_OFF
@@ -201,36 +204,40 @@ def test_the_progressive_patches_follow_their_flags(zora: str, caves: bool, room
     from zora.rom.base_rom import verify_base_rom
     flags = encode(decode(MVP_BASELINE_LEVEL_ENCODING_OFF).updated(toggles={"B09": ThreeState.OFF}))
     rom = generate_rom(flags, 1, verify_base_rom().read_bytes(), zora_flag_string=zora).rom
-    assert _holds(rom, PROGRESSIVE_CAVES, patched=caves)
+    assert _holds(rom, PROGRESSIVE_CAVES, patched=True)
     assert _holds(rom, PROGRESSIVE_ROOM_ITEMS, patched=rooms)
-    if on_byte is None:
-        assert rom[PROGRESSIVE_ITEMS_BYTE:ONE_TIME_WARES + 3] == b"\xff" * 4
-    else:
-        assert rom[PROGRESSIVE_ITEMS_BYTE] == on_byte
-        # PI-CODE-04: the one-time wares from the model's final shop stock are the ones the
-        # finished ROM's shop tables give (asm/progressive/build.py reads them from the ROM), and
-        # with Shop Items in the Item Pool the bait and blue potion shops 1-4 sell are pool items,
-        # sold once (code_patches.one_time_wares' bait_in_pool rule, which that builder does not
-        # know; seed 1 has a bait in shop 1 since the spare bait's fairy draws its price).
-        bait_in_pool = zora_flags.decode(zora).shop_items_in_pool
-        world = parse_rom(rom)
-        expected = bytearray(_progressive_build().one_time_wares(rom))
-        if bait_in_pool:
-            for shop_number, destination in enumerate(SHOPS_BY_NUMBER[1:], start=1):
-                shop = world.overworld.get_cave(destination, Shop)
-                assert shop is not None
-                for position, ware in enumerate(shop.items):
-                    if ware.item in (Item.BAIT, Item.BLUE_POTION):
-                        expected[position] |= 1 << shop_number
-        assert rom[ONE_TIME_WARES:ONE_TIME_WARES + 3] == bytes(expected)
-        assert rom[ONE_TIME_WARES:ONE_TIME_WARES + 3] == one_time_wares(world, bait_in_pool=bait_in_pool)
+    assert rom[PROGRESSIVE_ITEMS_BYTE] == on_byte
+    if not buy_once:
+        # Neither flag: fp-prog-01 is written for the wares the player can't gain from alone, and
+        # sells every ware again, as before it was in every ROM.
+        assert rom[ONE_TIME_WARES:ONE_TIME_WARES + 3] == bytes(3)
+        return
+    # PI-CODE-04: the one-time wares from the model's final shop stock are the ones the
+    # finished ROM's shop tables give (asm/progressive/build.py reads them from the ROM), and
+    # with Shop Items in the Item Pool the bait and blue potion shops 1-4 sell are pool items,
+    # sold once (code_patches.one_time_wares' bait_in_pool rule, which that builder does not
+    # know; seed 1 has a bait in shop 1 since the spare bait's fairy draws its price).
+    bait_in_pool = zora_flags.decode(zora).shop_items_in_pool
+    world = parse_rom(rom)
+    expected = bytearray(_progressive_build().one_time_wares(rom))
+    if bait_in_pool:
+        for shop_number, destination in enumerate(SHOPS_BY_NUMBER[1:], start=1):
+            shop = world.overworld.get_cave(destination, Shop)
+            assert shop is not None
+            for position, ware in enumerate(shop.items):
+                if ware.item in (Item.BAIT, Item.BLUE_POTION):
+                    expected[position] |= 1 << shop_number
+    assert rom[ONE_TIME_WARES:ONE_TIME_WARES + 3] == bytes(expected)
+    assert rom[ONE_TIME_WARES:ONE_TIME_WARES + 3] == one_time_wares(world, bait_in_pool=bait_in_pool)
 
 
 def test_left_out_patches() -> None:
-    assert left_out_patches(True, False, False) == (PROGRESSIVE_CAVES, PROGRESSIVE_ROOM_ITEMS, START_ITEMS,
-                                                    ENTR_01_SIDES, BOOK_TO_UNDERSTAND_NPCS, BLANK_HINTS)
-    assert left_out_patches(False, False, True) == ("fp-book-01", PROGRESSIVE_ROOM_ITEMS, START_ITEMS, ENTR_01_SIDES,
-                                                    BOOK_TO_UNDERSTAND_NPCS, BLANK_HINTS)
-    assert left_out_patches(True, True, False) == (START_ITEMS, ENTR_01_SIDES, BOOK_TO_UNDERSTAND_NPCS, BLANK_HINTS)
-    assert left_out_patches(True, True, False, start_items=True, start_rooms_moved=True,
+    """fp-prog-01 is in every ROM (a ware the player can't gain from shows free: Tetra's ruling of
+    2026-12-01); fp-prog-02 follows Progressive Items."""
+    assert left_out_patches(True, False) == (PROGRESSIVE_ROOM_ITEMS, START_ITEMS, ENTR_01_SIDES,
+                                             BOOK_TO_UNDERSTAND_NPCS, BLANK_HINTS)
+    assert left_out_patches(False, False) == ("fp-book-01", PROGRESSIVE_ROOM_ITEMS, START_ITEMS, ENTR_01_SIDES,
+                                              BOOK_TO_UNDERSTAND_NPCS, BLANK_HINTS)
+    assert left_out_patches(True, True) == (START_ITEMS, ENTR_01_SIDES, BOOK_TO_UNDERSTAND_NPCS, BLANK_HINTS)
+    assert left_out_patches(True, True, start_items=True, start_rooms_moved=True,
                             book_to_understand_npcs=True, blank_hints=True) == ()

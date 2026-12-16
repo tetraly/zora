@@ -34,8 +34,9 @@ the batch run and --full-matrix: all 4). --skip-unchanged (the quick check) comp
 changed since REV is an output input (scripts/output_inputs.py), and says so: "output not compared (no
 output input changed)", never "identical".
 
-The verdict, the last line: "output identical to REV", or "output DIFFERS from REV: ROMs N of M
-(seeds ..., matrix ...), seed documents N of M, spoiler logs N of M", each field counted apart, so a
+The verdict, the last line: "output identical to REV; PRG0 ROMs only", or "output DIFFERS from REV: ROMs N of M
+(seeds ..., matrix ...), seed documents N of M, spoiler logs N of M; PRG0 ROMs only" (every ROM is built
+from the PRG0 base; PRG1 is never compared), each field counted apart, so a
 change to the documents and logs alone shows as ROMs 0. A matrix case REV cannot make (it needs a
 ZORA flag REV lacks; output_hash.py's matrix_jobs) is new: listed and counted after REV's name in
 the verdict, never compared or counted as a difference.
@@ -75,6 +76,9 @@ OUTPUT_HASH = REPO / "scripts" / "output_hash.py"
 CACHE_FOLDER = Path("temp") / "verify" / "base-cache"     # in the source checkout
 IDENTICAL, DIFFERENT, NOT_COMPARED = 0, 1, 2
 NOT_NEEDED_VERDICT = "compare_revision: output not compared (no output input changed)"
+# What the hashes cover: output_hash.py builds every ROM from the repository's PRG0 base, never PRG1, so a change
+# that breaks only PRG1 ROMs shows as identical (docs/reports/postmortem-prg1-a-button.md). The verdict says so.
+REVISIONS_COMPARED = "PRG0 ROMs only"
 SCRIPTS = REPO / "scripts"
 CLEAN_COPY_COMMIT = "Clean copy of "        # scripts/clean_copy.py make_repository's message
 
@@ -443,9 +447,10 @@ def main() -> int:
         return NOT_COMPARED
     added = f" ({new} new matrix entries, cases it cannot make, not compared)" if new else ""
     if differences is None:
-        print(f"compare_revision: output identical to {revision_label(args.rev, commit)}{added}")
+        print(f"compare_revision: output identical to {revision_label(args.rev, commit)}{added}; {REVISIONS_COMPARED}")
         return IDENTICAL
-    print(f"compare_revision: output DIFFERS from {revision_label(args.rev, commit)}{added}: {differences}")
+    print(f"compare_revision: output DIFFERS from {revision_label(args.rev, commit)}{added}: {differences}; "
+          f"{REVISIONS_COMPARED}")
     return DIFFERENT
 
 

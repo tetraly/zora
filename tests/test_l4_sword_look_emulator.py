@@ -11,8 +11,9 @@ l4-sword-look, today's look.
   - A sword item on every path (the three sword caves, a shop, a dungeon room, an item cellar,
     the coast and the Armos) at sword levels 0-4: as today at levels 0-2; at levels 3 and 4,
     where it is the magical sword ($03) and the L4 item, the magical sword's icon in row 1 (today
-    row 2). A shop and the three sword caves hide it at level 4 (31f798c: a give-away cave
-    hides an upgrade already at its top level, as shops do).
+    row 2). At level 4 a shop and the three sword caves show it too, free (Tetra's ruling of
+    2026-12-01, ed717ca8: a ware the player can't gain from is shown with a blank price; 31f798c had
+    hidden it).
   - Link holding it up, taken from a cave at sword level 3: in row 1 (today row 2)."""
 from collections.abc import Callable
 from functools import cache
@@ -49,6 +50,7 @@ SWORD_TILES = frozenset({SWORD_TILE, SWORD_SIDE_TILE, MAGICAL_SWORD_TILE})
 PALETTE_ROW_MASK = 0x03
 WHITE_SWORD_ROW, MAGICAL_SWORD_ROW, LEVEL_PALETTE_ROW = 1, 2, 3
 STATUS_BAR_Y = 0x1F
+SUBMENU_STATUS_BAR_Y = STATUS_BAR_Y + 0xB0         # the status bar is $B0 lower in the item screen
 A_BOX_X = 0x98                        # DrawStatusBarSword's X $94, centered for a narrow item
 HIDDEN_Y = 0xEF                       # a sprite at Y >= $EF is off screen
 OAM = 0x200
@@ -164,10 +166,6 @@ def in_hand(look: bool, level: int) -> dict[str, list[Sprite]]:
     return seen
 
 
-# The pickups that hide a sword already at its top level: a shop, and since 31f798c the give-away caves
-HIDDEN_AT_THE_TOP = frozenset({Pickup.SHOP, Pickup.WOOD_SWORD_CAVE, Pickup.WHITE_SWORD_CAVE, Pickup.MAGICAL_SWORD_CAVE})
-
-
 def world_item(look: bool, path: Pickup, level: int) -> set[tuple[int, int]]:
     """The looks (tile, row) the path's sword item is drawn with, over a few frames."""
     game = game_for(look, level, path)
@@ -186,7 +184,9 @@ def test_in_hand_levels_1_to_3_are_drawn_as_today_and_level_4_in_row_1(level: in
     today, now = in_hand(False, level), in_hand(True, level)
     assert set(now) == set(today) == {"A box", "item screen", *(f"swing {name}" for name in DIRECTIONS),
                                       *(f"beam {frame}" for frame in range(BEAM_FRAMES))}
-    assert now["item screen"] == today["item screen"] == []
+    # the item screen draws the A box too (the A button item, asm/fp-aitem-01/): the sword, lower down
+    for sprites in (today["item screen"], now["item screen"]):
+        assert [(record[0], record[3]) for record in sprites] == [(SUBMENU_STATUS_BAR_Y, A_BOX_X)]
     for frame in range(BEAM_FRAMES):
         assert now[f"beam {frame}"] == today[f"beam {frame}"] != [], frame
     if level < L4_SWORD_LEVEL:
@@ -194,6 +194,8 @@ def test_in_hand_levels_1_to_3_are_drawn_as_today_and_level_4_in_row_1(level: in
         return
     assert [look_of(record) for record in today["A box"]] == [(SWORD_TILE, LEVEL_PALETTE_ROW)]
     assert [look_of(record) for record in now["A box"]] == [(MAGICAL_SWORD_TILE, WHITE_SWORD_ROW)]
+    assert [look_of(record) for record in today["item screen"]] == [(SWORD_TILE, LEVEL_PALETTE_ROW)]
+    assert [look_of(record) for record in now["item screen"]] == [(MAGICAL_SWORD_TILE, WHITE_SWORD_ROW)]
     for name in DIRECTIONS:
         swing, swing_today = now[f"swing {name}"], today[f"swing {name}"]
         assert swing_today and len(swing) == len(swing_today), name
@@ -210,9 +212,7 @@ def test_in_hand_levels_1_to_3_are_drawn_as_today_and_level_4_in_row_1(level: in
 def test_a_sword_item_has_level_4s_look_where_it_gives_level_4(path: Pickup) -> None:
     for level in range(L4_SWORD_LEVEL + 1):
         today, now = world_item(False, path, level), world_item(True, path, level)
-        if path in HIDDEN_AT_THE_TOP and level == L4_SWORD_LEVEL:
-            assert today == now == set()                     # the shop or cave hides its sword
-        elif level < 3:
+        if level < 3:
             assert now == today != set(), level
         else:
             assert today == {(MAGICAL_SWORD_TILE, MAGICAL_SWORD_ROW)}, level

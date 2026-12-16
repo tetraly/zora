@@ -1,5 +1,5 @@
-"""Show Item Pickups (ZORA flag show_item_pickups; asm/flags2/item-line/) in the emulator. The status bar's top row
-(PPU $2022, 28 tiles) is read from the nametable.
+"""Show Item Pickups in HUD (ZORA flag show_item_pickups; asm/flags2/item-line/) in the emulator. The status bar's
+top row (PPU $2022, 28 tiles) is read from the nametable.
 
   - Taking a floor item writes "GOT <item>" there, centered; about 6 seconds later the row is blank again.
   - A code in the latch shows its text; bombs, keys, maps and compasses for about 3 seconds; the quiet items, codes
@@ -21,6 +21,7 @@ from zora.model.enums import Item
 from zora.rom import item_line
 from zora.rom.base_rom import remember_repo_base_rom
 from zora.rom.item_counter import CHEST_TILE
+from zora.rom.player_settings import Music, PlayerSettings
 from zora.rom.text_encoding import CHAR_TO_BYTE
 
 pytestmark = [needs_base_rom, pytest.mark.slow]
@@ -55,6 +56,13 @@ BOTH = zora_flags.encode(zora_flags.ZoraFlags(show_item_pickups=ThreeState.ON, i
 @cache
 def line_rom(zora: str = ON) -> bytes:
     return generate_rom(MVP_BASELINE_LEVEL_ENCODING_OFF, SEED, remember_repo_base_rom(), zora_flag_string=zora).rom
+
+
+@cache
+def music_line_rom() -> bytes:
+    """line_rom made for Music: Random (the statistics screen's music choice, which lozft needs)."""
+    return generate_rom(MVP_BASELINE_LEVEL_ENCODING_OFF, SEED, remember_repo_base_rom(),
+                        PlayerSettings(music=Music.RANDOM_STANDARD), zora_flag_string=ON).rom
 
 
 def row_for(text: str) -> bytes:
@@ -191,7 +199,7 @@ def test_a_cave_ware_lifts_as_before_and_shows(music: bool) -> None:
     from zora.model.enums import Destination
     from zora.rom.parse.rom_file import parse_rom
     base = remember_repo_base_rom()
-    rom = line_rom()
+    rom = music_line_rom() if music else line_rom()
     screen = next(screen.screen_num for screen in parse_rom(rom).overworld.screens
                   if screen.destination == Destination.WOOD_SWORD_CAVE)
     if music:
@@ -256,7 +264,7 @@ def test_a_level_map_keeps_the_short_time() -> None:
 
 @cache
 def l4_rom() -> bytes:
-    """Show Item Pickups with Add L4 Sword, which needs Progressive Items."""
+    """Show Item Pickups in HUD with Add L4 Sword, which needs Progressive Items."""
     zora = zora_flags.encode(replace(zora_flags.decode(PROGRESSIVE_ITEMS_FLAGS), show_item_pickups=ThreeState.ON,
                                      add_l4_sword=ThreeState.ON))
     return generate_rom(MVP_BASELINE_LEVEL_ENCODING_OFF, SEED, remember_repo_base_rom(), zora_flag_string=zora).rom

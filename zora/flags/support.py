@@ -274,9 +274,9 @@ ALTERNATIVE_OPTIONS: dict[str, frozenset[int]] = {
     LEVEL_9_FIRST_PIN.id: LEVEL_9_PINS,
     LEVEL_9_SECOND_PIN.id: LEVEL_9_PINS,
     # FL-ALT-04, HT-HINT-04 and HT-HINT-05 (normal hints, the 2026-10-22 export), HT-HINT-06 and
-    # HT-HINT-07 (deception and blank, beta 8); Random (C03 = 6) then follows, all its outcomes produced
+    # HT-HINT-07 (deception and blank, beta 8), Tutorial (C03 = 6, 2026-11-22)
     HINT_STYLE.id: frozenset({HintStyle.NORMAL, HintStyle.COMMUNITY, HintStyle.HELPFUL, HintStyle.DECEPTIVE,
-                              HintStyle.BLANK}),
+                              HintStyle.BLANK, HintStyle.TUTORIAL}),
     # FL-SUP-02 (L15): PS-ITW; and Item Shuffle's other values, None (C06 = 0, PS-ITEM-10) and Item Only
     # (C06 = 1, PS-ITEM-09); its random index (PS-ITEM-11) then follows, all its outcomes being produced
     ITEM_SHUFFLE_SCOPE.id: frozenset({ItemShuffleScope.NONE, ItemShuffleScope.DUNGEON_ITEMS_ONLY,
@@ -324,8 +324,8 @@ def support(settings: Settings) -> dict[str, Support]:
     supported for any field"): a "?" is supported where both of its outcomes are, that is on a
     field whose off is supported, except B82, whose "?" is read as off and never offered
     (ENCODE_LEVEL_DATA_RANDOM_NOTICE). An option field's random index is
-    supported only where every index it resolves to is (C17's, index 22; not C03's or C16's,
-    whose random indices also resolve to values that are not produced).
+    supported only where every index it resolves to is (C17's, index 22; not C16's,
+    whose random index also resolves to values that are not produced).
     """
     baseline = mvp_baseline_settings()
     matrix: dict[str, Support] = {}

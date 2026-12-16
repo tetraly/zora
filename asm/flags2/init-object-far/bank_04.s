@@ -1,4 +1,4 @@
-.SEGMENT "ZORA_F2_AP_ITEMS_B4"
+.SEGMENT "ZORA_F2_INIT_OBJECT_FAR"
 
 ; Params:
 ; A: object type, below $5F
@@ -8,4 +8,3 @@
 InitObjectFar:
     JSR TableJump
     .INCBIN "zora-moved/init-object-table.bin"
-

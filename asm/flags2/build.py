@@ -24,7 +24,7 @@ bytes:
     note = "what it changes"
 
 and moved runs, for the original game's bytes a patch moves farther than scripts/asm_patches.py's
-MOVE_DISTANCE (asm/flags2/ap-items: InitObject's jump table, from bank 7 to bank 4). The build
+MOVE_DISTANCE (asm/flags2/init-object-far: InitObject's jump table, from bank 7 to bank 4). The build
 writes the run, read from the player's PRG0 ROM, as the binary FILE that the patch's routines
 include (`.INCBIN "zora-moved/FILE"`), and records it as an Original piece:
 
@@ -59,6 +59,8 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 FLAGS2_DIR = REPO / "asm" / "flags2"
+# Its patches' entries in asm/address_references.json (scripts/asm_patches.py address_references).
+REFERENCES_PREFIX = "2.0 flags "
 OUTPUT = FLAGS2_DIR / "flags2_data.py"
 # `edit` writes the sources with a patch applied here, to read; builds use scratch folders.
 EDIT_TREE = REPO / "temp" / "asm-flags2" / "edit"
@@ -101,9 +103,11 @@ PATCHES = (
     "compass-chime",            # Compass Chime (ZORA version 18)
     "wizzrobe-hand",            # Wizzrobes Shoot Wallmasters (ZORA version 21; idea: Ultralavos)
     "item-counter",             # Item Counter (ZORA version 22; idea: Ultralavos)
+    "init-object-far",          # every ROM: InitObject's table to bank 4, the fixed bank's FarCall
     "ap-items",                 # Archipelago ROMs only: items (docs/design/archipelago-items.md)
     "level-compass",            # per-level mode only: the compass marker follows its room (archipelago-items)
-    "item-line",                # Show Item Pickups (ZORA version 24)
+    "item-line",                # Show Item Pickups in HUD (ZORA version 24)
+    "retry-only",               # Retry Only (ZORA version 24)
 )
 
 # Community members who wrote a feature (the document's credits; docs/credits.md).
@@ -145,7 +149,7 @@ FREE_SPACE = {
     # The end of fp-prog-02's old room slot $BB00-$BBFF; the extra screen layouts follow at $BBC0
     "ZORA_F2_LOST_HILLS": FreeSpace(5, 0xBBA0, 0xBBBF),
     "ZORA_F2_HARDER_GANON": FreeSpace(4, 0xBB00, 0xBBFF),
-    # Show Item Pickups (owner, 2026-11-25): bank 6 $B150-$B23F for the code (its names table, a site, follows to
+    # Show Item Pickups in HUD (owner, 2026-11-25): bank 6 $B150-$B23F for the code (its names table, a site, follows to
     # $B3FF), and the hop at $BDA9 in bank 5 (after Compass Chime's code) and $BDAE in bank 6.
     "ZORA_F2_ITEM_LINE": FreeSpace(6, 0xB150, 0xB23F),
     "ZORA_F2_ITEM_LINE_HOP_B5": FreeSpace(5, 0xBDA9, 0xBDB1),
@@ -270,6 +274,7 @@ def build_all() -> tuple[bytes, dict[str, list[tuple[int, Piece]]]]:
     for name in PATCHES:
         tree = base.copy(tool.scratch(f"asm-flags2-{name}"))
         patched = patch_image(tree, name, binaries)
+        tool.BUILT_REFERENCES[f"{REFERENCES_PREFIX}{name}"] = tree.references(zora)
         check_segments(name, zora, patched, tree.src)
         pieces = with_moved(name, tool.patch_pieces(zora, patched, original), original)
         writes[name] = pieces if writes_kept_bytes(name) else without_kept_bytes(pieces)
@@ -426,12 +431,15 @@ def main() -> int:
     _, writes = build_all()
     report(writes)
     text = render(writes)
+    references = tool.built_references(REFERENCES_PREFIX)
     if args.command == "build":
         OUTPUT.write_text(text)
-        print(f"wrote {OUTPUT.relative_to(REPO)}")
+        tool.write_references(REFERENCES_PREFIX, references)
+        print(f"wrote {OUTPUT.relative_to(REPO)} and its entries of {tool.REFERENCES_FILE.relative_to(REPO)}")
         return 0
-    if not OUTPUT.exists() or OUTPUT.read_text() != text:
-        print(f"{OUTPUT.relative_to(REPO)} is out of date: run `asm/flags2/build.py build`")
+    if not OUTPUT.exists() or OUTPUT.read_text() != text or not tool.references_current(REFERENCES_PREFIX, references):
+        print(f"{OUTPUT.relative_to(REPO)} or {tool.REFERENCES_FILE.relative_to(REPO)} is out of date: "
+              "run `asm/flags2/build.py build`")
         return 1
     print("up to date")
     return 0

@@ -1,4 +1,4 @@
-"""ZeroMeaning's nine Link sprites from Z1M1 (docs/z1m1/sprites.md) and their converter
+"""ZeroMeaning's nine Link sprites from Z1M1, and Link (Santa), ZeroMeaning's redraw of Nintendo's Link (docs/z1m1/sprites.md) and their converter
 (scripts/z1m1_link_sprites.py): the shipped sets are the converter's output from the pinned clones; the
 tile map puts Z1M1's four second-set tiles at ZORA's title-story pairs by file offset; the colors are
 sprites.md 5b's; each set's fromGame bytes are the original Link's, so on PRG0 and PRG1 the set draws
@@ -18,7 +18,7 @@ needs_clones = pytest.mark.skipif(not (z1m1.ASSETS_CLONE.is_dir() and z1m1.LAUNC
                                   reason="needs the Z1M1 clones (../z1m1/assets, ../z1m1/launcher)")
 SET_IDS = ("zeromeaning-ganon", "zeromeaning-justin-bailey", "zeromeaning-kraid", "zeromeaning-link-bunny",
            "zeromeaning-link-female", "zeromeaning-link-invisible", "zeromeaning-mother-brain", "zeromeaning-samus",
-           "zeromeaning-zelda")
+           "zeromeaning-zelda", "zeromeaning-link-santa")
 # sprites.md 5b: the normal row, then the blue and red rings' color 1, in hex; and whether color 1 is art
 COLORS = {
     "zeromeaning-ganon": ((0x2C, 0x30, 0x16), 0x2B, 0x27, True),
@@ -30,6 +30,9 @@ COLORS = {
     "zeromeaning-mother-brain": ((0x16, 0x30, 0x0C), 0x1A, 0x14, True),
     "zeromeaning-samus": ((0x1A, 0x27, 0x06), 0x1C, 0x16, True),
     "zeromeaning-zelda": ((0x04, 0x36, 0x17), 0x01, 0x06, False),
+    # Not in sprites.md: ZORA's tunics (the asset saves a green one; Tetra, 2026-11-29: red, blue ring,
+    # dark red ring, color 1 as art), then the asset's white beard and skin
+    "zeromeaning-link-santa": ((0x16, 0x30, 0x27), 0x11, 0x06, True),
 }
 
 
@@ -93,8 +96,9 @@ def test_the_sets_draw_zeromeanings_art_from_the_players_rom(on_prg1: bool) -> N
 
 def test_the_blanks_are_where_the_art_keeps_links_bytes() -> None:
     """Six of the nine keep runs of the original Link (mostly the shield, halves $5A and $60); the
-    other three keep none."""
+    other three keep none. Santa, a redraw of Link, keeps one run of 13."""
     kept = {set_id: sum(end - start for start, end in built_in_sprite_sets()[set_id].from_game) for set_id in SET_IDS}
     assert kept == {"zeromeaning-ganon": 26, "zeromeaning-justin-bailey": 34, "zeromeaning-kraid": 30,
                     "zeromeaning-link-bunny": 0, "zeromeaning-link-female": 38, "zeromeaning-link-invisible": 0,
-                    "zeromeaning-mother-brain": 0, "zeromeaning-samus": 8, "zeromeaning-zelda": 0}
+                    "zeromeaning-mother-brain": 0, "zeromeaning-samus": 8, "zeromeaning-zelda": 0,
+                    "zeromeaning-link-santa": 13}

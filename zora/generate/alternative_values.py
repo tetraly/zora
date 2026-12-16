@@ -26,6 +26,7 @@ class AlternativeValues:
     normal_hints: bool = False                           # C03 at 0, HT-HINT-05: PRG0's texts
     deception_hints: bool = False                        # C03 at 3, HT-HINT-06
     blank_hints: bool = False                            # C03 at 5, HT-HINT-07
+    tutorial_hints: bool = False                         # C03 at 6, tutorial-hints.md
     # C06 (after its random index is drawn, PS-ITEM-11): 0 no deal (PS-ITEM-10), 1 the fifteen places
     # (PS-ITEM-09), 2 within each dungeon (PS-ITW-01 to PS-ITW-07); 3, full, is the MVP baseline
     item_shuffle: ItemShuffleScope = ItemShuffleScope.FULL

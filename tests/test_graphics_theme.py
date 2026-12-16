@@ -1,4 +1,5 @@
-"""Graphics theme (Look and feel; Halloween Mode, owner, 2026-10-29; zora/rom/graphics_theme.py).
+"""Graphics theme (Look and feel; Halloween Mode, owner, 2026-10-29; Festive, owner, 2026-11-28;
+zora/rom/graphics_theme.py).
 
 The theme's tiles go into a working copy of the player's ROM before generation, so the boss and enemy
 art travels with every tile the generation copies; Ganon's palettes and the fireball are written
@@ -39,6 +40,8 @@ from zora.rom.graphics_theme import (
 from zora.rom.parse.rom_file import parse_rom
 from zora.rom.player_settings import PlayerSettingError, PlayerSettings, apply_player_settings
 from zora.rom.revision import NES_HEADER_SIZE, identify_rom
+from zora.rom.theme_screens import theme_screen_offsets
+from zora.rom.theme_squares import theme_square_offsets
 from zora_export.seed_document import seed_document_for
 from zora_export.spoiler_log import spoiler_log
 
@@ -93,14 +96,25 @@ def test_the_halloween_file_reads() -> None:
     assert len(theme.fireball) == 2
 
 
-def test_the_converter_reproduces_the_shipped_file() -> None:
+def test_the_festive_file_reads() -> None:
+    """Festive (owner, 2026-11-28): Z1M1's Christmas pack, Ganon a roast turkey in its own colors."""
+    theme = load_theme(GraphicsTheme.FESTIVE)
+    assert theme.name == "Festive" and theme.author == "ZeroMeaning" and "MetalMachine" in theme.provenance
+    assert len(theme.tiles) == 413
+    assert not any(tile.block == COMMON_BACKGROUND and tile.index in RESERVED_BACKGROUND_TILES
+                   for tile in theme.tiles)
+    assert theme.ganon_normal == (0x08, 0x17, 0x37) and theme.ganon_second == (0x07, 0x16, 0x30)
+
+
+@pytest.mark.parametrize("theme", [theme for theme in GraphicsTheme if theme is not GraphicsTheme.OFF])
+def test_the_converter_reproduces_the_shipped_file(theme: GraphicsTheme) -> None:
     # The converter stays in this repo (scripts/ is not released), so a release tree skips this
     converter = pytest.importorskip("scripts.z1m1_holiday_graphics", reason="scripts/ is not released")
     try:
-        data = converter.convert(H)
+        data = converter.convert(theme)
     except converter.AssetError as missing:
         pytest.skip(f"needs the pinned Z1M1 clones: {missing}")
-    assert converter.theme_file(data) == converter.DEFAULT_OUT.read_text(encoding="utf-8")
+    assert converter.theme_file(data) == converter.theme_path(theme).read_text(encoding="utf-8")
 
 
 # --- the working copy --------------------------------------------------------------------------------
@@ -152,12 +166,31 @@ def test_on_and_off_differ_only_in_tiles_and_palettes_on_prg1(case: str) -> None
 @pytest.mark.parametrize("case", list(CASES))
 def test_the_art_lands_where_a_graphics_hacks_would(case: str) -> None:
     """Generated from the working copy itself, as a player's ROM with modified graphics, the seed is the
-    themed one apart from what the theme writes after generation (Ganon's palettes)."""
+    themed one apart from what the theme writes after generation (Ganon's palettes and the un-shared
+    squares, theme_squares.py)."""
     flags, zora = CASES[case]
     hack = themed_player_rom(base(), H).canvas
     assert identify_rom(hack).modified_graphics
     as_hack = generate_rom(flags, SEED, hack, PlayerSettings(), zora).rom
-    assert differing(as_hack, generated(case, H)) <= PALETTES
+    assert differing(as_hack, generated(case, H)) <= PALETTES | theme_square_offsets(load_theme(H).overworld_squares)
+
+
+@pytest.mark.parametrize("case", ["baseline", "oops all bosses"])
+def test_festive_differs_only_in_tiles_and_palettes_and_lands_where_a_hack_would(case: str) -> None:
+    """Festive goes the same way as Halloween: only pattern tiles, Ganon's palettes, its un-shared
+    squares' sites (theme_squares.py) and its screen palettes (theme_screens.py) change, the spoiler log
+    stays, and the art is where a graphics hack's would be."""
+    festive = GraphicsTheme.FESTIVE
+    off, on = generated(case, GraphicsTheme.OFF), generated(case, festive)
+    changed = differing(off, on)
+    assert changed and changed <= theme_offsets(festive)
+    assert on[GANON_NORMAL_COLORS:GANON_NORMAL_COLORS + PALETTE_COLORS] == bytes(load_theme(festive).ganon_normal)
+    flags, zora = CASES[case]
+    assert (spoiler_log(seed_document_for(on, flags, SEED, zora))
+            == spoiler_log(seed_document_for(off, flags, SEED, zora)))
+    hack = themed_player_rom(base(), festive).canvas
+    after_generation = PALETTES | theme_square_offsets(load_theme(festive).overworld_squares) | theme_screen_offsets()
+    assert differing(generate_rom(flags, SEED, hack, PlayerSettings(), zora).rom, on) <= after_generation
 
 
 def test_the_seed_code_is_the_same() -> None:

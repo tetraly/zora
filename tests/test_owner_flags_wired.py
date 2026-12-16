@@ -226,7 +226,8 @@ def test_t12_the_spoiler_log_lists_the_sword() -> None:
 
 
 def test_every_flag_is_mapped_to_its_patches() -> None:
-    assert set(PATCHES_BY_FLAG) == set(zora_flags.PATCHED_OWNER_FIELDS)
+    """The three-state patched fields, and Retry Only, a switch outside them (d69421f5)."""
+    assert set(PATCHES_BY_FLAG) == {*zora_flags.PATCHED_OWNER_FIELDS, zora_flags.RETRY_ONLY_FIELD}
 
 
 # --- the seed document and the spoiler log ----------------------------------------------------------

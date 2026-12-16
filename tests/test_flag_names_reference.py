@@ -67,13 +67,20 @@ def test_the_reference_names_every_z1r_field() -> None:
     assert set(reference()) == set(page_fields()) - set(NOT_IN_THE_REFERENCE)
 
 
+# Hint style's last value: the community's table calls it Random; ZORA's page calls it Tutorial (2.0.3,
+# docs/design/tutorial-hints.md)
+RENAMED_VALUES = {"C03": {6: "Tutorial"}}
+
+
 @needs_reference
 def test_option_values_are_the_reference_names() -> None:
     table = reference()
     for code, field in page_fields().items():
         if field["kind"] == "option":
             labels = [value["label"] for value in z1r_values(code, field)]
-            assert labels == [row["value_name"] for row in table[code]], code
+            renamed = RENAMED_VALUES.get(code, {})
+            names = [renamed.get(index, row["value_name"]) for index, row in enumerate(table[code])]
+            assert labels == names, code
 
 
 def test_option_fields_keep_their_names() -> None:

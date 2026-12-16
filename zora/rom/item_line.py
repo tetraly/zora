@@ -1,4 +1,4 @@
-"""Show Item Pickups (the ZORA flag show_item_pickups): the ROM side of asm/flags2/item-line.
+"""Show Item Pickups in HUD (the ZORA flag show_item_pickups): the ROM side of asm/flags2/item-line.
 
 The patch writes "GOT <item>" in the status bar's blank top row when Link takes an item. Its table (asm/rom_space.toml
 site "item-line-names", bank 6 $B240-$B3FF, inside the owner's reservation $B150-$B3FF) holds, for each item code

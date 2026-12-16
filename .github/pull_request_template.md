@@ -33,6 +33,15 @@ emulator, Archipelago, music on, ... "Nothing" is rarely true. -->
 what you saw. Try Music: On, Off and Random where your change shares a bank with music. Delete this
 section if no ROM byte changed. -->
 
+Basic play, on PRG0 and on Rev 1 (PRG1), with your change in the ROM:
+
+| | PRG0 | PRG1 |
+|---|---|---|
+| Move in each direction | | |
+| A: swing the sword (and the A item, if one is chosen) | | |
+| B: use an item | | |
+| The item screen: open, choose, close | | |
+
 ## Changelog line
 
 <!-- One line for docs/CHANGELOG.md, for a change to what the game or the page does. The project adds it

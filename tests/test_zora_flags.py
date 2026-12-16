@@ -191,7 +191,7 @@ def test_the_module_lists_one_field_per_flag() -> None:
         "item_shuffle_no_vanilla", *zora_flags.COMPASS_CHIME_FIELDS, *zora_flags.UNIVERSAL_DROPS_V2_FIELDS,
         "detailed_spoiler_log", *zora_flags.WIZZROBE_HAND_FIELDS,
         *zora_flags.ITEM_COUNTER_FIELDS, *zora_flags.LEVEL_ITEM_SHUFFLE_FIELDS, zora_flags.BOMB_UPGRADES_FIELD,
-            *zora_flags.ITEM_LINE_FIELDS]
+            *zora_flags.ITEM_LINE_FIELDS, zora_flags.RETRY_ONLY_FIELD]
 
 
 def field_named(name: str) -> zora_flags.ZoraField:

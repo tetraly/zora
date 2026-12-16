@@ -63,6 +63,9 @@ def test_module_matches_a_fresh_build() -> None:
     vanilla()
     _, writes = build.build_all()
     assert build.render(writes) == build.OUTPUT.read_text()
+    # and its entries of asm/address_references.json (scripts/asm_patches.py address_references)
+    assert build.tool.references_current(build.REFERENCES_PREFIX,
+                                         build.tool.built_references(build.REFERENCES_PREFIX))
 
 
 def test_every_patch_is_built() -> None:

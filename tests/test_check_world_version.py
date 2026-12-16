@@ -124,7 +124,8 @@ def test_heads_interface_is_read(script: ModuleType, tmp_path: Path) -> None:
     assert found["player settings"]["green_tunic"]["kind"] == "color"
     # (Universal Drops v2.0 and Item Counter are real options since 2026-11-21, beta values in Archipelago)
     assert found["hidden options"] == ["detailed_spoiler_log", "disable_custom_music", "gatekeeper_bosses",
-                                       "item_shuffle_no_vanilla", "shuffle_wood_sword"]
+                                       "item_shuffle_no_vanilla", "retry_only", "show_item_pickups",
+                                       "shuffle_wood_sword"]
     assert found["recipe format"][0] == "zora-ap-recipe"
 
 

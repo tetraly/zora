@@ -55,6 +55,12 @@ asm/
 
 `scripts/asm_patches.py` builds the series into `zora/rom/code_patch_data.py`.
 
+Every builder's `build` also writes its patches' entries of `address_references.json`: each ROM address a
+patch's statements hold, as ca65's listing and the linker resolved them (words, and `#<X`/`#>X` pairs however
+far apart), kept when it points into bytes PRG1 moves or changes, plus every pair. `check` and the builders'
+fresh-build tests keep it current; `tests/test_address_references.py` requires each one into PRG1's moved
+code to be listed in `zora/rom/revision.py`, with an emulator test on both releases for its patch.
+
 ## A patch folder
 
 ### `bank_NN.s`: routines

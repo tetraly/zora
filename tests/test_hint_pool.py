@@ -261,8 +261,9 @@ def test_spilled_texts_round_trip_and_stay_in_their_regions() -> None:
     assert rom[HINT_TEXT_SPILL_START:HINT_TEXT_SPILL_START + len(body)] == body
     # Nothing past the overflow region moves: the FP-TRIF-01 refusal text follows it.
     assert rom[REFUSAL_TEXT_ADDRESS:EXT_HINT_DATA_ROM_START] == plain[REFUSAL_TEXT_ADDRESS:EXT_HINT_DATA_ROM_START]
-    # PI-HINT-01: fp-prog-01's bank-1 segment ($BE40) is never written by the texts.
-    assert rom[EXT_HINT_DATA_ROM_END:EXT_HINT_DATA_ROM_END + 0x80] == base[EXT_HINT_DATA_ROM_END:EXT_HINT_DATA_ROM_END + 0x80]
+    # PI-HINT-01: fp-prog-01's bank-1 segment ($BE40) is never written by the texts. fp-prog-01 is in every ROM
+    # (ed717ca8), so the segment is compared with the same world's ROM without the spilled texts.
+    assert rom[EXT_HINT_DATA_ROM_END:EXT_HINT_DATA_ROM_END + 0x80] == plain[EXT_HINT_DATA_ROM_END:EXT_HINT_DATA_ROM_END + 0x80]
 
 
 @needs_base_rom

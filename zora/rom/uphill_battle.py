@@ -48,8 +48,10 @@ HIDDEN_HEART_COLOR = 0x36
 BEEP_NEVER = 0x00
 
 # --- FP-BUBL-01 (C19) -----------------------------------------------------------------------------
-SWORD_BLOCK_TEST = 0x172B3                       # bank 5 $B2A3: ORA SwordBlocked
-SWORD_BLOCK_TEST_PRG0 = bytes.fromhex("0d2e05")
+# The sword's `ORA SwordBlocked`. PRG0 has it in Link_HandleInput (bank 5 $B2A3, 0x172B3); with the A button
+# item (asm/fp-aitem-01/, always on) the test is in its bank 6 routine AItemInput, where the sword is on A
+# (tests/test_a_item_sites.py checks this address against the patch).
+SWORD_BLOCK_TEST = 0x1B012                       # bank 6 $B002, in ZORA_FP_AITEM_01
 NOPS = bytes.fromhex("eaeaea")
 INPUT_DIR_STORE = 0x1EC6F                        # bank 7 $EC5F: STA ObjInputDir
 INPUT_DIR_STORE_PRG0 = bytes.fromhex("8df803")
@@ -134,7 +136,7 @@ def red_bubble_writes(curse: int, rom: bytes | bytearray) -> Writes:
     direction while it is set (the submenu closed), 2 sets Link's speed to $30 while it is set (on
     the image `rom` as the code patches leave it: after Pegasus Boots' speed, when the boots hold
     InitLinkSpeed)."""
-    _checked(SWORD_BLOCK_TEST, SWORD_BLOCK_TEST_PRG0, "Link_HandleInput's sword-block test")
+    _free(SWORD_BLOCK_TEST, len(NOPS), "the A button item's sword-block test")
     writes = [(SWORD_BLOCK_TEST, NOPS)]
     if curse == INVERTED_CONTROLS:
         _checked(INPUT_DIR_STORE, INPUT_DIR_STORE_PRG0, "the input direction store")

@@ -1,5 +1,5 @@
-"""Graphics theme (Look and feel; Halloween Mode, owner, 2026-10-29): a seasonal pack's tiles and
-Ganon's palettes, purely cosmetic.
+"""Graphics theme (Look and feel; Halloween Mode, owner, 2026-10-29; Festive, owner, 2026-11-28): a
+seasonal pack's tiles and Ganon's palettes, purely cosmetic.
 
 The tiles go into a working copy of the player's ROM before generation (themed_player_rom), the way
 a ROM with modified graphics is handled: parse_rom reads the copy, so every tile the generation
@@ -8,12 +8,20 @@ art to wherever it lands, and the finished ROM is written over the copy, so the 
 come along. The untouched ROM stays the player's: identify_rom, the release, the modified-graphics
 flag and every read of the original game (base_rom.original_bytes) use it. After generation
 (theme_after_generation, from write_player_settings) the theme writes Ganon's palettes, and the
-fireball's tiles again, since Item and Sprite Appearance (C15) may have drawn an item there.
+fireball's tiles again, since Item and Sprite Appearance (C15) may have drawn an item there, and,
+for a theme with overworldSquares (both), its un-shared overworld squares (zora/rom/theme_squares.py),
+and for Festive its colors for background palette 1. Festive's eight screens drawn in that palette go
+in before the level encoding, which stores the screen tables encoded (theme_before_encoding, the
+final step theme_screen_palettes; zora/rom/theme_screens.py).
 
-A theme is purely cosmetic: tiles and palettes only, never a layout, door or collision table, and
-never CommonBackgroundPatterns $30-$5F (RESERVED_BACKGROUND_TILES). A ROM generated with a theme
-differs from one without only in pattern-tile and palette bytes (tests/test_graphics_theme.py), and
-a finished ROM cannot take one afterwards (player_settings.apply_player_settings refuses it).
+A theme is purely cosmetic: tiles and palettes, never a layout, door or collision table, and never
+CommonBackgroundPatterns $30-$5F (RESERVED_BACKGROUND_TILES). The one exception is the un-shared
+squares (Tetra, 2026-11-29): three PrimarySquaresOW entries and Change Hidden OW Tiles' swap and tile
+test (B89's sites; not with B89 on), which keep every tile's walkability, and Festive's palette
+selector bits on eight overworld screens (Tetra, 2026-11-29). A ROM generated with a theme
+differs from one without only in pattern-tile and palette bytes and those (theme_offsets;
+tests/test_graphics_theme.py), its seed the same, and a finished ROM cannot take one afterwards
+(player_settings.apply_player_settings refuses it).
 
 The file format (zora/rom/themes/<theme>.json, package data, written by
 scripts/z1m1_holiday_graphics.py): UTF-8 JSON, one object,
@@ -21,11 +29,14 @@ scripts/z1m1_holiday_graphics.py): UTF-8 JSON, one object,
     {"format": "zora-graphics-theme", "version": 1, "name": "...", "author": "...", "provenance": "...",
      "blocks": {"PatternBlockOWBG": {"tiles": [0, 1, ...], "data": "<base64>", "fromGame": [[a, b], ...]},
                 ...},
-     "ganonPalettes": {"normal": [5, 24, 52], "second": [7, 21, 48]}}
+     "ganonPalettes": {"normal": [5, 24, 52], "second": [7, 21, 48]},
+     "overworldSquares": {"squares": [30, 35, 37], "data": "<base64>"}}
 
 A block is a pattern block of revision.GRAPHICS_BLOCKS (the disassembly's bins.xml labels); its tiles
 are their indexes in the block, its data their 16 bytes each in that order, and fromGame the byte
-ranges of data kept as the player's own (zeros in data, never written), as the Link sets' fromGame."""
+ranges of data kept as the player's own (zeros in data, never written), as the Link sets' fromGame.
+overworldSquares (optional): PrimarySquaresOW squares the theme un-shares and their tiles, four per
+square in that order (theme_squares.py)."""
 from __future__ import annotations
 
 import base64
@@ -38,6 +49,8 @@ from typing import Any
 
 from .base_rom import PlayerRom, original_bytes, player_rom_of
 from .revision import GRAPHICS_BLOCKS, NES_HEADER_SIZE
+from .theme_screens import palette_writes, screen_palette_writes, theme_screen_offsets
+from .theme_squares import theme_square_offsets, theme_square_writes
 
 FILE_FORMAT = "zora-graphics-theme"
 FILE_VERSION = 1
@@ -60,12 +73,18 @@ GANON_NORMAL_COLORS = 0x1A216
 GANON_BROWN_COLORS = 0x12F74
 GANON_BLUE_COLORS = 0x12F77
 PALETTE_COLORS = 3
+SQUARE_BYTES = 4 * 16                       # an un-shared square's four tiles
 
 
 class GraphicsTheme(Enum):
     """Look and feel's Graphics theme: Off (the default) or a seasonal pack."""
     OFF = "off"
     HALLOWEEN = "halloween"
+    FESTIVE = "festive"
+
+
+# The themes that draw eight overworld screens in background palette 1, recolored (theme_screens.py)
+SCREEN_COLOR_THEMES = frozenset({GraphicsTheme.FESTIVE})
 
 
 class ThemeError(ValueError):
@@ -95,6 +114,9 @@ class ThemeData:
     tiles: tuple[ThemeTile, ...]
     ganon_normal: tuple[int, int, int]
     ganon_second: tuple[int, int, int]
+    # The un-shared overworld squares (PrimarySquaresOW) and their tiles, four per square
+    overworld_squares: tuple[int, ...] = ()
+    overworld_square_tiles: bytes = b""
 
     @property
     def fireball(self) -> tuple[ThemeTile, ...]:
@@ -141,8 +163,13 @@ def theme_from_object(data: dict[str, Any]) -> ThemeData:
             runs = tuple((a - start, b - start) for a, b in kept if start <= a < start + TILE_BYTES)
             tiles.append(ThemeTile(block, index, raw[start:start + TILE_BYTES], runs))
     palettes = data["ganonPalettes"]
+    squares = data.get("overworldSquares", {"squares": [], "data": ""})
+    square_tiles = base64.b64decode(squares["data"])
+    if len(square_tiles) != SQUARE_BYTES * len(squares["squares"]):
+        raise ThemeError(f"overworldSquares: {len(square_tiles)} bytes for {len(squares['squares'])} squares")
     return ThemeData(data["name"], data["author"], data["provenance"], tuple(tiles),
-                     _palette(palettes["normal"], "normal"), _palette(palettes["second"], "second"))
+                     _palette(palettes["normal"], "normal"), _palette(palettes["second"], "second"),
+                     tuple(squares["squares"]), square_tiles)
 
 
 @cache
@@ -182,9 +209,9 @@ def themed_player_rom(data: bytes, theme: GraphicsTheme) -> PlayerRom:
 
 
 def theme_after_generation(image: bytearray, theme: GraphicsTheme) -> None:
-    """write_player_settings' part, on the finished image in PRG0's layout: Ganon's palettes, and the
+    """write_player_settings' part, on the finished image in PRG0's layout: Ganon's palettes, the
     fireball's tiles again (Item and Sprite Appearance may have drawn an item there; its fromGame bytes
-    from the player's untouched ROM)."""
+    from the player's untouched ROM), and the un-shared overworld squares (not with B89 on)."""
     if theme is GraphicsTheme.OFF:
         return
     data = load_theme(theme)
@@ -194,15 +221,30 @@ def theme_after_generation(image: bytearray, theme: GraphicsTheme) -> None:
     for offset, colors in ((GANON_NORMAL_COLORS, data.ganon_normal), (GANON_BROWN_COLORS, data.ganon_second),
                            (GANON_BLUE_COLORS, data.ganon_normal)):
         image[offset:offset + PALETTE_COLORS] = bytes(colors)
+    for offset, written in theme_square_writes(image, data.overworld_squares, data.overworld_square_tiles):
+        image[offset:offset + len(written)] = written
+    if theme in SCREEN_COLOR_THEMES:
+        for offset, written in palette_writes():
+            image[offset:offset + len(written)] = written
+
+
+def theme_before_encoding(image: bytearray, theme: GraphicsTheme) -> None:
+    """The final step theme_screen_palettes: the theme's screens in palette 1, while the screen tables
+    are plain (before the level encoding)."""
+    if theme in SCREEN_COLOR_THEMES:
+        for offset, written in screen_palette_writes(image):
+            image[offset:offset + len(written)] = written
 
 
 def theme_offsets(theme: GraphicsTheme) -> set[int]:
     """Every file offset a theme may change in a finished ROM: any pattern tile (the generation
-    carries the theme's art to wherever it copies a tile) and Ganon's palettes."""
+    carries the theme's art to wherever it copies a tile), Ganon's palettes, the un-shared squares'
+    sites and Festive's screen palettes (theme_screens.py)."""
     if theme is GraphicsTheme.OFF:
         return set()
     tiles = {NES_HEADER_SIZE + offset + position for _name, offset, length in GRAPHICS_BLOCKS
              for position in range(length)}
     palettes = {offset + color for offset in (GANON_NORMAL_COLORS, GANON_BROWN_COLORS, GANON_BLUE_COLORS)
                 for color in range(PALETTE_COLORS)}
-    return tiles | palettes
+    screens = theme_screen_offsets() if theme in SCREEN_COLOR_THEMES else set()
+    return tiles | palettes | theme_square_offsets(load_theme(theme).overworld_squares) | screens

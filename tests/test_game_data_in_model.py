@@ -133,8 +133,12 @@ def test_a_finished_rom_round_trips_over_prg0(name: str) -> None:
 
 
 def test_no_final_step_writes_game_data() -> None:
-    """Hidden Health (B55, FP-HIDE-01) writes code after the player settings, which it overrides."""
-    assert [step.name for step in FINAL_STEPS] == ["code_patches", "encode_level_data", "slot_identity",
+    """Hidden Health (B55, FP-HIDE-01) writes code after the player settings, which it overrides. The one
+    exception, theme_screen_palettes, is the player's Graphics theme: Festive's palette bits on eight
+    screens, cosmetic like the rest of the player settings, written before the level encoding hides the
+    tables (zora/rom/theme_screens.py; Tetra, 2026-11-29)."""
+    assert [step.name for step in FINAL_STEPS] == ["code_patches", "theme_screen_palettes", "encode_level_data",
+                                                   "slot_identity",
                                                    "stamp_seed_code", "stamp_seed_number", "player_settings",
                                                    "hidden_health"]
 

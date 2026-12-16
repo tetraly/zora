@@ -1,0 +1,15 @@
+# ZORA Retry Only (the ZORA flag retry_only, on the Advanced tab; a player setting, Skip Continue screen, until
+# 2.0.3's ruling of 2026-11-29): after a death, or a death warp, the Continue, Save or Retry screen picks Retry at
+# once, so the game returns to the file select screen without saving. asm/README.md and asm/flags2/build.py describe
+# this file.
+
+[[hook]]
+name = "retry-at-once"
+offset = 0x14B04
+length = 7
+note = "UpdateMode8ContinueQuestion_Full's start: the selection (the submode) is Retry, and the routine goes on as if Start had been pressed and the flash had ended, so the screen's first frame ends the mode."
+code = """
+    LDA #$02                    ; Retry
+    STA GameSubmode
+    JMP @HandleActivated
+"""

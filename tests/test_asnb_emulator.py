@@ -5,11 +5,11 @@ sword-cap's byte written over it, and a wooden sword as the white- and magical-s
 ware too.
 
   - The 4th sword upgrade, taken at sword level 3, gives level 4 on each path: the wooden-,
-    white- and magical-sword caves, a shop ware (not hidden at level 3), a dungeon room, an
+    white- and magical-sword caves, a shop ware (at its price at level 3), a dungeon room, an
     item cellar, the coast and the Armos.
-  - At sword level 4: a shop and the three sword caves hide their sword (tetraly/zora#13); every
-    other sword item shows the magical sword ($03), and taking it changes nothing (no bait).
-  - Below level 3 the line is as before, and with sword-cap's byte $00 a shop hides its sword
+  - At sword level 4: every sword item shows the magical sword ($03), free in a shop and the three
+    sword caves (Tetra's ruling, 2026-12-01), and taking it changes nothing (no bait).
+  - Below level 3 the line is as before, and with sword-cap's byte $00 a shop shows its sword free
     at level 3, as with Progressive Items alone.
   - The level-9 gate refuses at sword levels 0-3 and opens at 4, whatever the triforce pieces.
   - Sword level 4 is kept through Save, the console's reset and starting the file again."""
@@ -38,7 +38,6 @@ from tests.test_progressive_emulator import (
     ITEM_ACTIVE,
     LEVEL_BLOCK_ATTRS_E,
     MAGICAL_SWORD,
-    NO_ITEM,
     ROOM_ITEM_MASK,
     SHOP_WARE,
     SWORD,
@@ -199,22 +198,18 @@ def test_the_fourth_upgrade_at_sword_level_3_gives_level_4(path: Pickup) -> None
 
 # --- sword level 4 --------------------------------------------------------------------------
 
-HIDING = (Pickup.SHOP, *CAVE_OF)                  # where a ware at the line's top is hidden
-SHOWING = [path for path in Pickup if path not in HIDING]
+FREE_WARES = (Pickup.SHOP, *CAVE_OF)              # where a ware at the line's top costs 0 (a blank price)
 
 
-@pytest.mark.parametrize("path", HIDING, ids=[path.value for path in HIDING])
-def test_at_sword_level_4_a_shop_or_sword_cave_hides_its_sword(path: Pickup) -> None:
-    game = game_for(path, L4_SWORD_LEVEL)
-    position = SHOP_WARE[SWORD][1] if path is Pickup.SHOP else SWORD_CAVE_WARE
-    assert show_sword(game, path) == NO_ITEM, path
-    assert game.price(position) == 0, path
-
-
-@pytest.mark.parametrize("path", SHOWING, ids=[path.value for path in SHOWING])
+@pytest.mark.parametrize("path", list(Pickup), ids=[path.value for path in Pickup])
 def test_at_sword_level_4_a_sword_item_shows_the_magical_sword_and_changes_nothing(path: Pickup) -> None:
+    """Every path shows the line's top, the magical sword; a shop or sword cave shows it free (Tetra's
+    ruling, 2026-12-01), and taking it changes nothing (no bait)."""
     game = game_for(path, L4_SWORD_LEVEL)
     assert show_sword(game, path) == MAGICAL_SWORD, path
+    if path in FREE_WARES:
+        position = SHOP_WARE[SWORD][1] if path is Pickup.SHOP else SWORD_CAVE_WARE
+        assert game.price(position) == 0, path
     take_sword(game, path)
     assert sword_and_bait(game) == (L4_SWORD_LEVEL, 0), path
 
@@ -230,12 +225,12 @@ def test_below_sword_level_3_each_sword_item_gives_the_next_level(path: Pickup) 
         assert sword_and_bait(game) == (level + 1, 0), (path, level)
 
 
-def test_with_the_byte_off_a_shop_hides_its_sword_at_level_3() -> None:
+def test_with_the_byte_off_a_shop_shows_its_sword_free_at_level_3() -> None:
     """sword-cap's byte $00: the line's top is the magical sword, as with Progressive Items alone."""
     game = game_for(Pickup.SHOP, 3, sword_line_to_l4=False)
     shop, position = SHOP_WARE[SWORD]
     game.enter_cave(shop)
-    assert (game.wares()[position], game.price(position)) == (NO_ITEM, 0)
+    assert (game.wares()[position], game.price(position)) == (MAGICAL_SWORD, 0)
 
 
 # --- the level-9 gate ----------------------------------------------------------------------------
