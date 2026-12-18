@@ -1,7 +1,7 @@
 {
  "$schema": "https://zora.gg/flags/zora-flags.schema.json",
  "spec_version": "1.0",
- "zora_version": "2.0.3",
+ "zora_version": "2.0.4",
  "generated_by": "scripts/flags_api.py from zora/flags/ (docs/flags-api.md); do not edit",
  "alphabet": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!",
  "alphabet_aliases": {
