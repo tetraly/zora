@@ -1,9 +1,9 @@
-ZORA 2.0.3 spoiler log
+ZORA 2.0.4 spoiler log
 ================================================================================
 Seed: 12345
 Flags: 8hq8GLVh80Vf2OzvNLiPtGiwrZUJ3A
 ZORA flags: 2.1B
-Seed code: Power Bracelet, Clock, Ladder, Triforce
+Seed code: Magical Key, Fairy, Bait, Triforce
 Progressive Items is on: a sword, candle, arrow, ring or boomerang gives the
 next level of its line that you lack. Items are listed as the ROM holds them,
 with their line.

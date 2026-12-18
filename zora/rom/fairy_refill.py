@@ -45,13 +45,11 @@ def _high(address: int) -> int:
     return address >> 8
 
 
-# TakeCaveItem
-TAKE_CAVE_ITEM_CODE = bytes([
-    0x48,                                                  # PHA            the item ID
-    *JSR_TAKE_ITEM,                                        # JSR TakeItem
-    0x68,                                                  # PLA
-    0xC9, FAIRY_ITEM,                                      # CMP #$23
-    0xD0, 0x13,                                            # BNE @Done
+BNE = 0xD0
+
+
+# TakeCaveItem's fairy refill: every heart full. BNE @Done skips exactly these bytes.
+_REFILL_EVERY_HEART = bytes([
     0xAD, _low(HEART_VALUES), _high(HEART_VALUES),         # LDA HeartValues
     0x29, CONTAINERS_MASK,                                 # AND #$F0       containers - 1, high nibble
     0x85, 0x00,                                            # STA $00
@@ -60,6 +58,20 @@ TAKE_CAVE_ITEM_CODE = bytes([
     0x8D, _low(HEART_VALUES), _high(HEART_VALUES),         # STA HeartValues  every heart full
     0xA9, FULL_PARTIAL,                                    # LDA #$FF
     0x8D, _low(HEART_PARTIAL), _high(HEART_PARTIAL),       # STA HeartPartial
+])
+
+# TakeCaveItem. The branch distance is the refill's length, worked out, not typed: 2.0 beta 9 to 2.0.3 had
+# BNE +$13, two bytes short of @Done, landing inside STA HeartPartial on BVS +6. A heart container
+# taken at 8 containers leaves V set (TakeItem's ADC #$11: $77 + $11 overflows), so that take jumped
+# into bank 1 $A484 and ran the bytes after it; from 2.0.3 they are WareGivesNothing's code, whose
+# ISC $BE switched object slot $12 on at 0,0 (the take-any heart container's stray boomerang).
+TAKE_CAVE_ITEM_CODE = bytes([
+    0x48,                                                  # PHA            the item ID
+    *JSR_TAKE_ITEM,                                        # JSR TakeItem
+    0x68,                                                  # PLA
+    0xC9, FAIRY_ITEM,                                      # CMP #$23
+    BNE, len(_REFILL_EVERY_HEART),                         # BNE @Done
+    *_REFILL_EVERY_HEART,
     0x60,                                                  # @Done: RTS
 ])
 JSR_TAKE_CAVE_ITEM = bytes([0x20, _low(TAKE_CAVE_ITEM_CPU), _high(TAKE_CAVE_ITEM_CPU)])
